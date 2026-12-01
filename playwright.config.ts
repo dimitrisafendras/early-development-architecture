@@ -29,6 +29,13 @@ export default defineConfig({
     // correct in the product.
     locale: 'en-GB',
     timezoneId: 'Europe/Athens',
+    // The header's weather falls back to the time zone's city, looked up from
+    // Open-Meteo's geocoder — which every spec would otherwise call for real on
+    // every page load, and paint whatever Athens is doing today into a header
+    // other specs measure. Unresolvable here, so the reading is simply absent;
+    // `weather.spec.ts` stubs the host with `page.route`, which answers before
+    // DNS is ever consulted. Both projects are Chromium, so one flag covers both.
+    launchOptions: { args: ['--host-resolver-rules=MAP geocoding-api.open-meteo.com ~NOTFOUND'] },
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },

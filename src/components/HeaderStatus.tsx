@@ -63,7 +63,18 @@ const CONDITION_ICON: Record<Condition, { icon: LucideIcon; className: string }>
  * `label` is optional: the weather reading names itself with an icon, so a word
  * in front of it would be the only redundant thing in the band.
  */
-function Stat({ label, value, accent }: { label?: string; value: ReactNode; accent?: boolean }) {
+function Stat({
+  label,
+  value,
+  accent,
+  lead,
+}: {
+  label?: string
+  value: ReactNode
+  accent?: boolean
+  /** The one reading the band is glanced at for — set a step larger. */
+  lead?: boolean
+}) {
   return (
     <span className="inline-flex items-baseline gap-2">
       {label && (
@@ -73,7 +84,13 @@ function Stat({ label, value, accent }: { label?: string; value: ReactNode; acce
       )}
       <span
         className={cn(
-          'font-heading text-sm font-semibold tabular-nums',
+          'font-heading font-semibold tabular-nums',
+          // The clock is read from across a room, at night, with a baby on one
+          // arm. At the band's 14px it was the same weight as the date beside
+          // it and took a second look to find; a step and a half up makes it
+          // the first thing the eye lands on. The band is baseline-aligned, so
+          // a larger reading sits on the title's line like the rest.
+          lead ? 'text-xl leading-none tracking-tight sm:text-2xl' : 'text-sm',
           accent ? 'text-primary' : 'text-foreground',
         )}
       >
@@ -124,7 +141,13 @@ export function HeaderStatus() {
 
   // `key` is separate from `label` because the weather reading has no label —
   // the list needs a stable identity either way.
-  const stats: { key: string; label?: string; value: ReactNode; accent?: boolean }[] = [
+  const stats: {
+    key: string
+    label?: string
+    value: ReactNode
+    accent?: boolean
+    lead?: boolean
+  }[] = [
     ...(baby
       ? [
           { key: 'baby', label: t.header.baby, value: baby.name, accent: true },
@@ -140,7 +163,14 @@ export function HeaderStatus() {
       label: t.header.today,
       value: formatDateKey(todayKey(now), locale, { weekday: 'short', day: 'numeric', month: 'short' }),
     },
-    { key: 'now', label: t.header.now, value: formatTimeKey(time, locale) },
+    {
+      key: 'now',
+      label: t.header.now,
+      // A real `<time>`, so the reading is a time to a screen reader and a
+      // parser, not four digits and a colon.
+      value: <time dateTime={time}>{formatTimeKey(time, locale)}</time>,
+      lead: true,
+    },
     // Last in the row, and absent entirely when unknown — the reading is a
     // convenience (is it outing weather?), not something the header owes you.
     // Below `sm` the icon carries the condition on its own: the temperature is
@@ -164,6 +194,9 @@ export function HeaderStatus() {
                 <span className="sr-only font-normal text-muted-foreground sm:not-sr-only sm:inline">
                   {' '}
                   {t.header.conditions[weather.condition]}
+                  {/* Only when the reading is for the time zone's city rather
+                      than this device's position — see `Weather.place`. */}
+                  {weather.place && ` · ${weather.place}`}
                 </span>
               </>
             ),
@@ -180,7 +213,7 @@ export function HeaderStatus() {
               rather than with `divide-x` so it survives wrapping. `self-center`
               keeps it centred on the line while everything else baseline-aligns. */}
           {i > 0 && <span aria-hidden className="h-3.5 w-px self-center bg-border/70" />}
-          <Stat label={stat.label} value={stat.value} accent={stat.accent} />
+          <Stat label={stat.label} value={stat.value} accent={stat.accent} lead={stat.lead} />
         </span>
       ))}
     </div>
