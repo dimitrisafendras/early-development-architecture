@@ -13,6 +13,20 @@ import { defineConfig, devices } from '@playwright/test'
 export const BASE = '/early-development-architecture/'
 export const PORT = 5173
 
+/**
+ * One time zone for the browser *and* for the test process.
+ *
+ * The browser gets it through `timezoneId` below. The specs, though, build
+ * their fixtures in Node — `todayAt(9, 0)` in tests/helpers.ts is "nine o'clock
+ * today" in *Node's* zone — and then assert on the clock the browser prints.
+ * On a machine that happens to be in Athens the two agree by luck; on a CI
+ * runner in UTC every seeded time rendered two hours late and six tests failed
+ * on `11:00` where they had written `09:00`. Workers inherit this environment,
+ * so setting it here covers them.
+ */
+const TIME_ZONE = 'Europe/Athens'
+process.env.TZ = TIME_ZONE
+
 export default defineConfig({
   testDir: './tests',
   // The specs seed localStorage and assert on rendered state; running files in
@@ -28,7 +42,7 @@ export default defineConfig({
     // machine in a 12-hour locale would otherwise fail time assertions that are
     // correct in the product.
     locale: 'en-GB',
-    timezoneId: 'Europe/Athens',
+    timezoneId: TIME_ZONE,
     // The header's weather falls back to the time zone's city, looked up from
     // Open-Meteo's geocoder — which every spec would otherwise call for real on
     // every page load, and paint whatever Athens is doing today into a header
