@@ -11,12 +11,12 @@
     "test": "playwright test",
     "test:ui": "playwright test --ui",
     "test:report": "playwright show-report",
-    "dev:local": "./scripts/dev-stack.sh dev",
-    "test:local": "./scripts/dev-stack.sh test",
-    "stack:up": "./scripts/dev-stack.sh up",
-    "stack:reset": "./scripts/dev-stack.sh reset",
-    "stack:down": "./scripts/dev-stack.sh down",
-    "stack:status": "./scripts/dev-stack.sh status"
+    "dev:local": "node scripts/dev-stack.mjs dev",
+    "test:local": "node scripts/dev-stack.mjs test",
+    "stack:up": "node scripts/dev-stack.mjs up",
+    "stack:reset": "node scripts/dev-stack.mjs reset",
+    "stack:down": "node scripts/dev-stack.mjs down",
+    "stack:status": "node scripts/dev-stack.mjs status"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

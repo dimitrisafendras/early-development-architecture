@@ -17,6 +17,13 @@ working around it; it already handles the cases below.
 | `./scripts/dev-stack.sh status` | What is running, plus the fixture accounts. |
 | `./scripts/dev-stack.sh down` | Stop Supabase. Docker stays up. |
 
+**On Windows, go through npm** — `npm run stack:up`, `dev:local`, `test:local`,
+`stack:reset`, `stack:status`, `stack:down`. Those call `scripts/dev-stack.mjs`,
+which finds Git Bash and runs the same script. cmd.exe cannot run a `.sh`, and a
+bare `bash` on a Windows PATH is often WSL's launcher, which sees neither Docker
+Desktop nor the Supabase CLI. The script itself handles the two platform
+differences: starting Docker Desktop, and finding what holds port 5173.
+
 ## What you get
 
 Two accounts, both password `devpassword`, both local-only:

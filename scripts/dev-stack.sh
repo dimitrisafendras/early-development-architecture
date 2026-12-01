@@ -34,16 +34,44 @@ log()  { printf '\033[1;34m▸\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!\033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 
+# --- Platform --------------------------------------------------------------
+
+# The script runs on macOS and, through Git Bash, on Windows. Only two things
+# differ: how Docker Desktop is started, and how the owner of a port is found
+# and stopped (`lsof` and `kill` see nothing of a Windows process).
+is_windows() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # --- Docker ----------------------------------------------------------------
+
+start_docker_desktop() {
+  local missing="Docker Desktop is not installed — https://docs.docker.com/desktop/"
+  if is_windows; then
+    local exe
+    exe="$(cygpath -u "${PROGRAMFILES:-C:\\Program Files}")/Docker/Docker/Docker Desktop.exe"
+    [ -f "$exe" ] || die "$missing"
+    # `start` detaches, so the app outlives this shell. The doubled slash stops
+    # Git Bash from rewriting `/c` into a path.
+    cmd.exe //c start "" "$(cygpath -w "$exe")"
+  elif [ "$(uname -s)" = "Darwin" ]; then
+    [ -d "/Applications/Docker.app" ] || die "$missing"
+    open -a Docker
+  else
+    die "Docker is not running — start the daemon, then run this again."
+  fi
+}
 
 ensure_docker() {
   if docker info >/dev/null 2>&1; then
     log "Docker already running."
     return
   fi
-  [ -d "/Applications/Docker.app" ] || die "Docker Desktop is not installed — https://docs.docker.com/desktop/"
   log "Starting Docker Desktop…"
-  open -a Docker
+  start_docker_desktop
   # Docker Desktop reports itself long before the daemon accepts connections,
   # so poll the daemon rather than the app.
   for _ in $(seq 1 60); do
@@ -60,7 +88,7 @@ supabase_running() {
 }
 
 ensure_supabase() {
-  command -v supabase >/dev/null 2>&1 || die "The Supabase CLI is missing — \`brew install supabase/tap/supabase\`."
+  command -v supabase >/dev/null 2>&1 || die "The Supabase CLI is missing — https://supabase.com/docs/guides/local-development/cli/getting-started"
   if supabase_running; then
     log "Supabase stack already up."
     return
@@ -83,15 +111,30 @@ load_env() {
 # suite would then run green against production data while this script reported
 # it had tested the local stack. Restarting costs a second; being wrong about
 # which database was under test does not announce itself at all.
+dev_port_pids() {
+  if is_windows; then
+    # `netstat -ano` rows read: proto, local address, foreign address, state, pid.
+    netstat -ano 2>/dev/null | awk '$2 ~ /:5173$/ && $4 == "LISTENING" { print $5 }' | sort -u
+  else
+    lsof -ti:5173 2>/dev/null || true
+  fi
+}
+
 free_dev_port() {
-  local pids
-  pids="$(lsof -ti:5173 2>/dev/null || true)"
+  local pids pid
+  pids="$(dev_port_pids)"
   [ -n "$pids" ] || return 0
   warn "A dev server is already on :5173 — restarting it so it picks up the local stack."
-  # shellcheck disable=SC2086
-  kill $pids 2>/dev/null || true
+  for pid in $pids; do
+    if is_windows; then
+      # `//T` takes the node child with the npm wrapper that started it.
+      taskkill //F //T //PID "$pid" >/dev/null 2>&1 || true
+    else
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
   for _ in $(seq 1 20); do
-    lsof -ti:5173 >/dev/null 2>&1 || return 0
+    [ -n "$(dev_port_pids)" ] || return 0
     sleep 0.5
   done
   die "Could not free port 5173."
