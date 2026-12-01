@@ -550,42 +550,47 @@ export interface DayTemplate {
  * 2 through 9–12 months, 2→1 between 12 and 18 months, and one nap that shortens
  * through the third year until roughly a third of children swap it for quiet
  * time.
+ *
+ * **The newborn day is the one exception, on purpose.** It is not the middle of
+ * the published ranges: it is this family's own rhythm — a feed every three and
+ * a half hours from the 19:00 bedtime feed. That is seven feeds a day rather
+ * than 8–12, three daytime naps rather than 4–5, and sleep windows adding up to
+ * about 18 h rather than 14–17. The windows are room to sleep in, not a total
+ * to reach; the feeding and sleep topics still state the published ranges.
  */
 export const dayTemplates: DayTemplate[] = [
   {
-    // 0–2 mo. Wake windows 45–60 min, 8–12 feeds a day, no fixed clock yet: this
-    // is a shape to recognise, not a timetable to hit.
+    // 0–2 mo. A feed every three and a half hours, counted from the 19:00
+    // bedtime feed: 19:00, 22:30, 02:00, 05:30, 09:00, 12:30, 16:00. Seven
+    // feeds of 3.5 h come to 24.5 h, so the last gap of the day (16:00 → 19:00)
+    // is three hours — that is what keeps the same clock every day instead of
+    // sliding half an hour later each night. Each feed is followed by a short
+    // awake window (45–60 min with the feed) and sleep until the next one.
     id: 'newborn',
     upperMonths: 2,
     slots: [
-      { time: '07:00', type: 'feed', mins: 30, moment: 'feedWake' },
-      { time: '07:35', type: 'care', mins: 15, moment: 'nappyDress' },
-      { time: '07:52', type: 'tummy', mins: 5, moment: 'tummyFirst' },
-      { time: '08:00', type: 'sleep', mins: 90, moment: 'napFirst' },
-      { time: '09:30', type: 'feed', mins: 30, moment: 'feedOnWaking' },
-      { time: '10:05', type: 'play', mins: 15, moment: 'faceToFace' },
-      { time: '10:25', type: 'sleep', mins: 90, moment: 'napSecond' },
-      { time: '11:55', type: 'feed', mins: 30, moment: 'feedMidday' },
-      { time: '12:30', type: 'tummy', mins: 5, moment: 'tummySecond' },
-      { time: '12:40', type: 'play', mins: 10, moment: 'quietPlay' },
-      { time: '12:55', type: 'sleep', mins: 100, moment: 'napLong' },
-      { time: '14:35', type: 'feed', mins: 30, moment: 'feedAfternoon' },
-      { time: '15:10', type: 'play', mins: 15, moment: 'cuddleChat' },
-      { time: '15:27', type: 'tummy', mins: 5, moment: 'tummyThird' },
-      { time: '15:35', type: 'sleep', mins: 75, moment: 'napThird' },
-      { time: '16:50', type: 'feed', mins: 30, moment: 'feedEvening' },
-      { time: '17:25', type: 'play', mins: 15, moment: 'heldAwake' },
-      { time: '17:45', type: 'sleep', mins: 45, moment: 'napCatnap' },
-      { time: '18:30', type: 'care', mins: 20, moment: 'bathTopTail' },
-      { time: '18:55', type: 'wind', mins: 15, moment: 'windDownNight' },
-      { time: '19:15', type: 'feed', mins: 30, moment: 'feedBedtime' },
-      { time: '19:50', type: 'sleep', mins: 190, moment: 'nightSleep' },
-      { time: '23:00', type: 'feed', mins: 25, moment: 'feedNight' },
-      { time: '23:30', type: 'sleep', mins: 150, moment: 'nightSleepAgain' },
+      { time: '09:00', type: 'feed', mins: 30, moment: 'feedWake' },
+      { time: '09:35', type: 'care', mins: 15, moment: 'nappyDress' },
+      { time: '09:52', type: 'tummy', mins: 5, moment: 'tummyFirst' },
+      { time: '10:00', type: 'sleep', mins: 150, moment: 'napFirst' },
+      { time: '12:30', type: 'feed', mins: 30, moment: 'feedMidday' },
+      { time: '13:05', type: 'play', mins: 15, moment: 'faceToFace' },
+      { time: '13:22', type: 'tummy', mins: 5, moment: 'tummySecond' },
+      { time: '13:30', type: 'sleep', mins: 150, moment: 'napLong' },
+      { time: '16:00', type: 'feed', mins: 30, moment: 'feedAfternoon' },
+      { time: '16:35', type: 'play', mins: 15, moment: 'cuddleChat' },
+      { time: '16:52', type: 'tummy', mins: 5, moment: 'tummyThird' },
+      { time: '17:00', type: 'sleep', mins: 75, moment: 'napThird' },
+      { time: '18:15', type: 'care', mins: 20, moment: 'bathTopTail' },
+      { time: '18:40', type: 'wind', mins: 15, moment: 'windDownNight' },
+      { time: '19:00', type: 'feed', mins: 30, moment: 'feedBedtime' },
+      { time: '19:35', type: 'sleep', mins: 175, moment: 'nightSleep' },
+      { time: '22:30', type: 'feed', mins: 25, moment: 'feedNight' },
+      { time: '23:00', type: 'sleep', mins: 180, moment: 'nightSleepAgain' },
       { time: '02:00', type: 'feed', mins: 25, moment: 'feedNight' },
-      { time: '02:30', type: 'sleep', mins: 150, moment: 'nightSleepAgain' },
-      { time: '05:00', type: 'feed', mins: 25, moment: 'feedEarlyHours' },
-      { time: '05:30', type: 'sleep', mins: 90, moment: 'nightSleepAgain' },
+      { time: '02:30', type: 'sleep', mins: 180, moment: 'nightSleepAgain' },
+      { time: '05:30', type: 'feed', mins: 25, moment: 'feedEarlyHours' },
+      { time: '05:55', type: 'sleep', mins: 185, moment: 'nightSleepAgain' },
     ],
   },
   {
