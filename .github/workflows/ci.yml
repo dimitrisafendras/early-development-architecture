@@ -1,0 +1,60 @@
+name: Checks
+
+# The gate a pull request has to pass before it can merge.
+#
+# `deploy.yml` runs on a push to `main`, which is after the fact: by the time it
+# builds, the change is already the live site's next version. Until this file
+# existed a pull request reported no checks at all, so "green" meant nothing and
+# a broken build was only discovered by deploying it.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      # Never `--ignore-scripts`: the Liquid Glass package builds itself in its
+      # `prepare` script and arrives unbuilt without it.
+      - run: npm ci
+      # No Supabase secrets on purpose. The gate is "does it type-check and
+      # bundle", which needs neither, and a pull request has no business
+      # holding the hosted project's credentials.
+      - run: npm run build
+
+  test:
+    name: Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Both projects (desktop and Pixel 7) are Chromium.
+      - run: npx playwright install --with-deps chromium
+      # Signed out, with no database: the signed-in specs skip themselves unless
+      # the Supabase URL is localhost (see `localSupabase` in tests/helpers.ts).
+      - run: npm test
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
