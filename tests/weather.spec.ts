@@ -13,11 +13,23 @@ const FAKE_WEATHER = {
   current: { temperature_2m: 21.4, weather_code: 0 },
 }
 
+// The geocoder's answer for the suite's time zone (`Europe/Athens`, set in
+// playwright.config.ts). The first result is the trap: same name, wrong zone.
+const FAKE_PLACES = {
+  results: [
+    { name: 'Athens', latitude: 33.96, longitude: -83.38, timezone: 'America/New_York' },
+    { name: 'Athens', latitude: 37.98, longitude: 23.73, timezone: 'Europe/Athens' },
+  ],
+}
+
 test.beforeEach(async ({ page, context }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation({ latitude: 37.98, longitude: 23.73 })
   await page.route('**/api.open-meteo.com/**', (route) =>
     route.fulfill({ json: FAKE_WEATHER }),
+  )
+  await page.route('**/geocoding-api.open-meteo.com/**', (route) =>
+    route.fulfill({ json: FAKE_PLACES }),
   )
 })
 
@@ -86,4 +98,46 @@ test('a failing weather service leaves the rest of the header intact', async ({ 
   const header = page.locator('header').first()
   await expect(header).toContainText('Today')
   await expect(header).not.toContainText('°C')
+})
+
+test('a refused location still gets a reading, for the city of the time zone', async ({
+  page,
+  context,
+}) => {
+  // The case that used to leave the header empty for good: the browser said no,
+  // and the only way back was its site settings.
+  await context.clearPermissions()
+  await seedStore(page, { weatherOn: true, weatherDenied: true, weatherCoords: null })
+  const asked: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('api.open-meteo.com/v1/forecast')) asked.push(r.url())
+  })
+  await page.goto('tracker')
+
+  const header = page.locator('header').first()
+  await expect(header).toContainText('21°C')
+  // Named, because it is an approximation — and the Athens in the right zone.
+  await expect(header).toContainText('Athens')
+  expect(asked.some((u) => u.includes('latitude=37.98'))).toBe(true)
+  expect(asked.some((u) => u.includes('latitude=33.96'))).toBe(false)
+})
+
+test('a reading from the position of the device names no city', async ({ page }) => {
+  await seedStore(page, { weatherOn: true, weatherDenied: false })
+  await page.goto('tracker')
+
+  const header = page.locator('header').first()
+  await expect(header).toContainText('21°C')
+  await expect(header).not.toContainText('Athens')
+})
+
+test('the clock is the largest reading in the band', async ({ page }) => {
+  await seedStore(page, { weatherOn: false })
+  await page.goto('tracker')
+
+  const header = page.locator('header').first()
+  const clock = header.locator('time')
+  await expect(clock).toHaveText(/^\d{2}:\d{2}$/)
+  const size = (l: typeof clock) => l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  expect(await size(clock)).toBeGreaterThan(await size(header.getByText('Today', { exact: true })) + 6)
 })

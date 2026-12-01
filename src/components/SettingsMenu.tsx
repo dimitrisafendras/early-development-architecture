@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Separator } from '@/components/ui/separator'
 import { useAppStore } from '../store'
 import { useInstall } from '../lib/useInstall'
-import { resetWeatherAsk, weatherSupported } from '../lib/useWeather'
+import { resetWeatherAsk } from '../lib/useWeather'
 import {
   pushPermission,
   pushSupported,
@@ -187,26 +187,25 @@ export function SettingsMenu({
             reading the app can only offer once the browser agrees. Both pair a
             switch with a line that says what happens, and swap that line for
             the browser-blocked case, which the switch cannot resolve. */}
-        {weatherSupported() && (
-          <>
-            <Separator />
-            <Field label={t.weather.title}>
-              <GlassToggleGroup
-                ariaLabel={t.weather.title}
-                size="sm"
-                value={weatherOn ? 'on' : 'off'}
-                onChange={(v) => toggleWeather(v === 'on')}
-                options={[
-                  { value: 'off', label: t.weather.off },
-                  { value: 'on', label: t.weather.on },
-                ]}
-              />
-            </Field>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {weatherOn && weatherDenied ? t.weather.denied : t.weather.hint}
-            </p>
-          </>
-        )}
+        {/* Always offered, even where the browser has no location API at all:
+            the reading falls back to the time zone's city, so the switch is
+            never dead — and a reading with no switch could not be turned off. */}
+        <Separator />
+        <Field label={t.weather.title}>
+          <GlassToggleGroup
+            ariaLabel={t.weather.title}
+            size="sm"
+            value={weatherOn ? 'on' : 'off'}
+            onChange={(v) => toggleWeather(v === 'on')}
+            options={[
+              { value: 'off', label: t.weather.off },
+              { value: 'on', label: t.weather.on },
+            ]}
+          />
+        </Field>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {weatherOn && weatherDenied ? t.weather.denied : t.weather.hint}
+        </p>
         {showInstall && (
           <>
             <Separator />

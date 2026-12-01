@@ -130,9 +130,9 @@ const en = {
     title: 'Weather',
     on: 'On',
     off: 'Off',
-    hint: 'Puts the current temperature in the page header. Your location is asked for once and used only to fetch it — it never leaves this device except as the coordinates of the reading.',
+    hint: 'Puts the current temperature in the page header. Your location is asked for once and used only to fetch it — it never leaves this device except as the coordinates of the reading. Until it is known, the reading is for your time zone’s city.',
     denied:
-      'Your browser has blocked location for this site. Allow it in the browser’s site settings, then switch this on again.',
+      'Your browser has blocked location for this site, so the reading is for your time zone’s city. For your own spot, allow location in the browser’s site settings, then switch this on again.',
   },
   // The printable report (`/export`). Everything below appears either in the
   // page's controls or inside the document itself.
@@ -1620,9 +1620,9 @@ const el: Messages = {
     title: 'Καιρός',
     on: 'Ναι',
     off: 'Όχι',
-    hint: 'Δείχνει την τρέχουσα θερμοκρασία στην κεφαλίδα της σελίδας. Η τοποθεσία σας ζητείται μία φορά και χρησιμοποιείται μόνο για την ανάκτησή της — δεν φεύγει από αυτή τη συσκευή παρά μόνο ως οι συντεταγμένες της μέτρησης.',
+    hint: 'Δείχνει την τρέχουσα θερμοκρασία στην κεφαλίδα της σελίδας. Η τοποθεσία σας ζητείται μία φορά και χρησιμοποιείται μόνο για την ανάκτησή της — δεν φεύγει από αυτή τη συσκευή παρά μόνο ως οι συντεταγμένες της μέτρησης. Μέχρι να γίνει γνωστή, η μέτρηση αφορά την πόλη της ζώνης ώρας σας.',
     denied:
-      'Ο browser σας έχει αποκλείσει την τοποθεσία για αυτόν τον ιστότοπο. Επιτρέψτε την από τις ρυθμίσεις του και ενεργοποιήστε το ξανά.',
+      'Ο browser σας έχει αποκλείσει την τοποθεσία για αυτόν τον ιστότοπο, οπότε η μέτρηση αφορά την πόλη της ζώνης ώρας σας. Για το δικό σας σημείο, επιτρέψτε την τοποθεσία από τις ρυθμίσεις του και ενεργοποιήστε το ξανά.',
   },
   report: {
     title: 'Εξαγωγή',
