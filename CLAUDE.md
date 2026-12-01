@@ -169,6 +169,10 @@ npm run test:ui   # the same suite in Playwright's watch UI
 ./scripts/dev-stack.sh up     # Docker + local Supabase, seeded (idempotent)
 ./scripts/dev-stack.sh test   # the same, then the whole suite incl. the signed-in specs
 ./scripts/dev-stack.sh reset  # wipe the local database, re-apply migrations + seed
+
+npm run stack:up              # the same script through `scripts/dev-stack.mjs` — use
+npm run dev:local             # these on Windows, where cmd.exe cannot run a .sh and a
+npm run test:local            # bare `bash` is often WSL's launcher, not Git Bash
 ```
 
 Tests live in `tests/`; **`tests/README.md` is the test plan** — what each spec
