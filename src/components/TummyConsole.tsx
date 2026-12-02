@@ -270,7 +270,7 @@ export function TummyConsole({
           wide enough to stay the obvious thing to press. */}
       {tracker.isRunning ? (
         <Button
-          size={compact ? 'md' : 'lg'}
+          size="lg"
           variant="destructive"
           className={cn('w-full', !compact && 'sm:w-auto sm:min-w-64 sm:self-start')}
           onClick={() => void tracker.stop()}
@@ -279,7 +279,8 @@ export function TummyConsole({
         </Button>
       ) : (
         <Button
-          size={compact ? 'md' : 'lg'}
+          variant="cta"
+          size="lg"
           className={cn('w-full', !compact && 'sm:w-auto sm:min-w-64 sm:self-start')}
           onClick={() => void tracker.start()}
         >

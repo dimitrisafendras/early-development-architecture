@@ -107,7 +107,8 @@ export function WidgetStatGrid({
   children: ReactNode
   className?: string
 }) {
-  return <div className={cn('grid grid-cols-2 gap-4 lg:grid-cols-4', className)}>{children}</div>
+  // A tight grid on a phone, where the tiles are compact cells — see `StatTile`.
+  return <div className={cn('grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4', className)}>{children}</div>
 }
 
 /**

@@ -8,6 +8,7 @@ import { useFieldLabels } from '../lib/useFieldLabels'
 import { useNow } from '../lib/useNow'
 import { dateTimeKeyFromISO, isoFromDateTimeKey } from '../lib/dates'
 import { useT } from '../i18n'
+import { cn } from '@/lib/utils'
 
 /**
  * Log a sleep that has already finished.
@@ -117,10 +118,17 @@ export function AddSleepForm({
             />
           </div>
         )}
-        <Button size="md" disabled={busy || Boolean(error)} onClick={() => void submit()}>
-          <Timer /> {tsl.save}
-        </Button>
       </div>
+      {/* Under the fields, on its own row — see `AddFeedForm`. */}
+      <Button
+        variant="cta"
+        size="lg"
+        disabled={busy || Boolean(error)}
+        onClick={() => void submit()}
+        className={cn('w-full', !compact && 'sm:w-auto sm:min-w-64 sm:self-start')}
+      >
+        <Timer /> {tsl.save}
+      </Button>
       {error && (
         <p role="alert" className="text-xs font-medium text-destructive">
           {error}
