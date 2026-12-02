@@ -36,7 +36,7 @@ test('with nothing logged the day is the program', async ({ page }) => {
   await expect(page.locator('#day-shift-note')).toHaveCount(0)
 })
 
-test('a feed logged early moves the rest of the day with it', async ({ page }) => {
+test('a feed logged early moves the rest of the day with it', async ({ page, isMobile }) => {
   await page.clock.install({ time: NOON })
   await seedStore(page, program)
   await seedFeeds(page, [
@@ -53,9 +53,13 @@ test('a feed logged early moves the rest of the day with it', async ({ page }) =
   await hideOverlays(page)
 
   // Says why the times differ from the program, in the caregiver's terms.
-  const note = page.locator('#day-shift-note').first()
-  await expect(note).toContainText('11:45')
-  await expect(note).toContainText('earlier')
+  // From `lg` only: on a phone the day's card is headed by its title alone.
+  const note = page.locator('#day-shift-note')
+  if (isMobile) await expect(note).toHaveCount(0)
+  else {
+    await expect(note.first()).toContainText('11:45')
+    await expect(note.first()).toContainText('earlier')
+  }
 
   // A logged feed is a finished feed: it ends at the log, and the moment
   // after it starts there — so that moment, not the feed, is "now".
@@ -89,7 +93,7 @@ test('a feed from before the morning cut does not move today', async ({ page }) 
   await expect(page.locator('#day-shift-note')).toHaveCount(0)
 })
 
-test('the last entry decides the day, however far it is from the plan', async ({ page }) => {
+test('the last entry decides the day, however far it is from the plan', async ({ page, isMobile }) => {
   // There is no upper limit: four hours off is still the truth about today.
   await page.clock.install({ time: new Date(2026, 5, 10, 20, 30, 0) })
   await seedStore(page, program)
@@ -106,9 +110,13 @@ test('the last entry decides the day, however far it is from the plan', async ({
   await page.goto('')
   await hideOverlays(page)
 
-  const note = page.locator('#day-shift-note').first()
-  await expect(note).toContainText('20:00')
-  await expect(note).toContainText('later')
+  // The note is from `lg` only; the day itself moved on both.
+  await expect(page.getByText('20:00').first()).toBeVisible()
+  if (!isMobile) {
+    const note = page.locator('#day-shift-note').first()
+    await expect(note).toContainText('20:00')
+    await expect(note).toContainText('later')
+  }
 })
 
 test('logging the feed you are in moves "now" to what comes after it', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { seedFeeds, seedStore } from './helpers'
+import { hideOverlays, seedFeeds, seedStore } from './helpers'
 
 /**
  * The phone's home screen is a glance: what is now, the three numbers a
@@ -108,6 +108,29 @@ test.describe('on a phone', () => {
   })
 })
 
+test.describe('on a phone', () => {
+  test.skip(({ isMobile }) => !isMobile, 'the phone layout')
+
+  test('the card of the day is headed by its title alone', async ({ page }) => {
+    // The sleep at 15:40 moved the day, so a desktop shows the note here.
+    await seedAfternoon(page)
+    await page.goto('')
+    await hideOverlays(page)
+
+    await expect(page.getByText('The day', { exact: true })).toBeVisible()
+    await expect(page.locator('#day-shift-note')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0)
+
+    // A moment that is not now: the way back is the moment card's, once.
+    const steps = page.locator('ol li button[aria-pressed]')
+    const nowIdx = await steps.evaluateAll((els) =>
+      els.findIndex((b) => b.getAttribute('aria-current') === 'step'),
+    )
+    await steps.nth(nowIdx > 0 ? nowIdx - 1 : 1).click()
+    await expect(page.getByRole('button', { name: /Jump to now/ })).toHaveCount(1)
+  })
+})
+
 test('a desktop does not get the glance: the timeline is beside the card', async ({ page, isMobile }) => {
   test.skip(isMobile, 'desktop layout')
   await seedAfternoon(page)
@@ -117,4 +140,7 @@ test('a desktop does not get the glance: the timeline is beside the card', async
   // And nothing is folded there.
   await expect(page.locator('#moment-tips-toggle')).toHaveCount(0)
   await expect(page.getByText('How to settle the afternoon nap.').first()).toBeVisible()
+  // The day's card keeps its header: the note about the moved day and the editor.
+  await expect(page.locator('#day-shift-note')).toContainText('15:40')
+  await expect(page.getByRole('link', { name: 'Edit', exact: true })).toBeVisible()
 })
