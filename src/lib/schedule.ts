@@ -59,6 +59,107 @@ export function feedIntervalMins(schedule: { time: string; type: string }[]): nu
   return gaps[Math.floor((gaps.length - 1) / 2)]
 }
 
+/** A feed or the start of a sleep, as the caregiver logged it. */
+export interface LoggedMoment {
+  kind: 'feed' | 'sleep' | 'tummy'
+  at: Date
+}
+
+/** How the live day differs from the program. */
+export interface DayShift {
+  /** Minutes the rest of the day moved: negative is earlier, positive later. */
+  minutes: number
+  kind: LoggedMoment['kind']
+  /** The clock time of the log the day is following. */
+  loggedAt: string
+}
+
+/** Under this the day is on plan; nobody feeds to the minute. */
+const MIN_SHIFT_MIN = 5
+
+/** The most recent start of a day-cycle (see {@link DAY_ANCHOR_MIN}) at or before `now`. */
+export function cycleStart(now: Date): Date {
+  const start = new Date(now)
+  start.setHours(0, DAY_ANCHOR_MIN, 0, 0)
+  if (start.getTime() > now.getTime()) start.setDate(start.getDate() - 1)
+  return start
+}
+
+/**
+ * The program, moved to agree with the last thing that was logged.
+ *
+ * The newest log in the current day-cycle is matched to the planned moment of
+ * its kind nearest in time — a feed at 11:00 is the 12:30 feed come early, not
+ * the 09:00 one come late — and that moment and **everything after it in the
+ * cycle** move by the difference. Durations do not change; the day slides.
+ *
+ * Three decisions worth knowing:
+ *
+ * - **Only the newest log counts, and it is measured against the plan, not
+ *   against the previous shift.** Each log re-anchors the day from scratch, so
+ *   two logs can never compound into an offset nobody entered.
+ * - **A moment the day jumped over is dropped.** If the 12:30 feed happens at
+ *   11:00, a moment planned to *start* between the two was overtaken; leaving
+ *   it at its old time would make it "now" again after the feed it preceded.
+ * - **The newest log is the single source of truth, however far it sits from
+ *   the plan.** There is no upper limit on the shift: the caregiver said the
+ *   last entry decides the day, so a feed four hours off still moves it.
+ * - **The shift ends with the cycle.** A log from before the 06:00 cut does not
+ *   move today.
+ *
+ * The array keeps the order it came in: nothing downstream re-sorts it.
+ */
+export function shiftScheduleToLog(
+  schedule: ScheduleSlot[],
+  logs: LoggedMoment[],
+  now: Date = new Date(),
+): { schedule: ScheduleSlot[]; shift: DayShift | null } {
+  const unchanged = { schedule, shift: null }
+  const from = cycleStart(now).getTime()
+  const latest = logs
+    .filter((l) => l.at.getTime() >= from && l.at.getTime() <= now.getTime())
+    .sort((a, b) => b.at.getTime() - a.at.getTime())[0]
+  if (!latest) return unchanged
+
+  const loggedMins = latest.at.getHours() * 60 + latest.at.getMinutes()
+  const loggedRank = (loggedMins - DAY_ANCHOR_MIN + DAY) % DAY
+  const kinds: Record<LoggedMoment['kind'], string[]> = {
+    feed: ['feed', 'meal'],
+    sleep: ['sleep'],
+    tummy: ['tummy', 'active'],
+  }
+  const matches = (type: string) => kinds[latest.kind].includes(type)
+
+  // Measured in rank, i.e. inside this cycle: the 02:00 feed is late tonight,
+  // not twenty hours "before" this morning's.
+  let anchor: { rank: number; delta: number } | null = null
+  for (const slot of schedule) {
+    if (!matches(slot.type)) continue
+    const rank = clockRank(slot.time)
+    const delta = loggedRank - rank
+    if (!anchor || Math.abs(delta) < Math.abs(anchor.delta)) anchor = { rank, delta }
+  }
+  if (!anchor || Math.abs(anchor.delta) < MIN_SHIFT_MIN) return unchanged
+  const { rank: anchorRank, delta } = anchor
+
+  const moved: ScheduleSlot[] = []
+  for (const slot of schedule) {
+    const rank = clockRank(slot.time)
+    if (rank >= anchorRank) {
+      moved.push({ ...slot, time: clockAt(minutesOfDay(slot.time) + delta), planned: slot.time })
+    } else if (rank < anchorRank + delta) {
+      moved.push(slot)
+    }
+    // else: planned to start after the anchor's new time but before its old
+    // one — overtaken, so it is not part of today any more.
+  }
+
+  return {
+    schedule: moved,
+    shift: { minutes: delta, kind: latest.kind, loggedAt: clockAt(loggedMins) },
+  }
+}
+
 /**
  * Where the day is cut, in minutes since midnight.
  *
