@@ -4,8 +4,8 @@ import { readStore, seedStore } from './helpers'
 /**
  * The navigation is in the person's order. One order for the desktop rail, the
  * phone's menu and the bottom tab bar; arranged by dragging or with the arrow
- * keys; kept in the store (and, signed in, on the account — `signed-in.spec.ts`
- * covers that half, which needs a database).
+ * keys; kept in the store. Signed in it is also saved to the account; that half
+ * is not covered here, because this suite runs signed out.
  */
 const DEFAULT = ['/', '/tracker', '/feed', '/sleep', '/baby', '/family', '/schedule', '/wiki', '/export']
 
