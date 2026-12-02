@@ -16,7 +16,30 @@ import { Layout, APP_SCROLL_ID } from './components/Layout'
 import { useAppStore } from './store'
 import { isSupabaseEnabled } from './lib/supabase'
 
+/**
+ * The tool pages, and the activity whose hue each one wears (`[data-tool]` in
+ * `index.css`). The hues are the ones `dayActivityMeta` gives the same
+ * activities on the Day timeline, so the feed page is the colour a feed
+ * already is everywhere else.
+ */
+const toolByPath: Record<string, string> = {
+  '/feed': 'feed',
+  '/sleep': 'sleep',
+  '/tracker': 'tummy',
+}
+
 export default function App() {
+  const { pathname } = useLocation()
+  const tool = toolByPath[pathname]
+
+  // On `<html>`, not on the page: popovers and dialogs are portalled out of the
+  // page, and a picker opened on the sleep page has to be the sleep colour too.
+  useEffect(() => {
+    const root = document.documentElement
+    if (tool) root.setAttribute('data-tool', tool)
+    else root.removeAttribute('data-tool')
+  }, [tool])
+
   const dark = useAppStore((s) => s.dark)
   const palette = useAppStore((s) => s.palette)
   const locale = useAppStore((s) => s.locale)

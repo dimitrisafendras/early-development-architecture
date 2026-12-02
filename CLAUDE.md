@@ -113,6 +113,10 @@ Theming is a **dual axis**: theme (light/dark) × palette (soft blue "boy" / sof
 
 When adding UI, always test both palettes × both themes (4 combinations).
 
+**A tool page wears its activity's hue.** While `/feed`, `/sleep` or `/tracker` is open, `App.tsx` sets `data-tool` on `<html>` and the `[data-tool]` blocks in `src/index.css` replace the palette's five accent roles with that activity's hue from `dayActivityMeta` — cyan, indigo, lime. It is on `<html>` rather than the page so that portalled popovers are tinted too. Every other page keeps the palette. Token classes (`bg-primary`, `text-primary`) therefore pick the hue up for free; a tool page needs no raw palette class.
+
+**Date and time are two fields, and the time is a clock dial.** `DateTimePicker` renders a date field (calendar) beside a time field (`TimeClock`, an Android-style dial: tap or drag the hour, then the minute, then OK). `id` is the date field; the time field is `${id}-time`. `TimePicker` opens the same dial. Nothing commits until OK, so tests use `pickHour` from `tests/helpers.ts`.
+
 ## App shell & page frame
 
 - `Layout` is the shell. Navigation has **two forms, one per breakpoint**: the `SideNav` glass rail from `xl` up (slim icon rail by default, expandable to labelled rows — the choice persists via `navCollapsed` in the store), and the floating `NavBar` (collapsed to a hamburger) + `BottomNav` tab bar below `xl`. There is no footer.

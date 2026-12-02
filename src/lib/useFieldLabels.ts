@@ -19,7 +19,14 @@ export function useFieldLabels() {
     today: f.today,
     yesterday: f.yesterday,
   }
-  const time = { hours: f.hours, minutes: f.minutes, now: f.now, pickTime: f.pickTime }
+  const time = {
+    hours: f.hours,
+    minutes: f.minutes,
+    now: f.now,
+    pickTime: f.pickTime,
+    ok: f.ok,
+    cancel: t.common.cancel,
+  }
 
   return {
     /** Spread onto `<DatePicker />`. */

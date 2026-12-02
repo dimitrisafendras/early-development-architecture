@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { hideOverlays, seedFeeds, seedSessions, seedStore, todayAt } from './helpers'
+import { hideOverlays, pickHour, seedFeeds, seedSessions, seedStore, todayAt } from './helpers'
 
 /**
  * Editing a logged feed or tummy session — specifically the date, which the
@@ -21,9 +21,10 @@ test.describe('feed log', () => {
     await hideOverlays(page)
     await page.getByLabel('Edit').first().click()
 
+    // Two fields, one moment: the date, and beside it the time.
     const picker = page.locator('#f-when-f1')
     await expect(picker).toBeVisible()
-    await expect(picker).toContainText('09:44')
+    await expect(page.locator('#f-when-f1-time')).toContainText('09:44')
     // The old control was `<input type="time">`; the DS picker is what should
     // be here, and it carries the date.
     await expect(picker).toContainText(/Today|\d{1,2} \w{3}/)
@@ -103,9 +104,7 @@ test.describe('tummy sessions', () => {
 
     await page.locator('#s-s1-end').click()
     // Pick an hour well before the 10:00 start.
-    // The hour column's cells carry more than their number in the accessible
-    // name, so match the visible label inside the open picker.
-    await page.locator('[data-slot="popover-content"] button').filter({ hasText: /^02$/ }).first().click()
+    await pickHour(page, 2)
 
     await expect(page.locator('#s-s1-end')).toHaveAttribute('aria-invalid', 'true')
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
@@ -139,7 +138,7 @@ test('a hand-logged session cannot end in the future', async ({ page }) => {
 
   // Push the stop time to 23:59, which is ahead of the frozen test clock.
   await page.locator('#s-new-end').click()
-  await page.locator('[data-slot="popover-content"] button').filter({ hasText: /^23$/ }).first().click()
+  await pickHour(page, 23)
   await expect(page.getByText(/cannot end in the future/i)).toBeVisible()
 })
 

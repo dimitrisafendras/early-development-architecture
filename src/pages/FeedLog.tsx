@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Milk, Trash2, Baby as BabyIcon, Utensils, Clock, Hash, Pencil, Check } from 'lucide-react'
+import { Milk, Trash2, Utensils, Clock, Hash, Pencil, Check, Timer } from 'lucide-react'
 import { useBabyAge } from '../components/AgeBadge'
 import { AddFeedForm } from '../components/AddFeedForm'
 import { SegmentedGroup } from '@/components/ui/segmented-group'
@@ -17,7 +17,9 @@ import { Label } from '@/components/ui/label'
 import { useBabies } from '../lib/useBabies'
 import { useFeedLog, type FeedEntry } from '../lib/useFeedLog'
 import { useFieldLabels } from '../lib/useFieldLabels'
-import { bandIndex, todayKey } from '../lib/schedule'
+import { bandIndex, formatDuration, minutesOfDay, todayKey } from '../lib/schedule'
+import { useSchedule } from '../lib/useSchedule'
+import { useNow } from '../lib/useNow'
 import { dateTimeKeyFromISO, formatDateKey, isoFromDateTimeKey, useDateLocale } from '../lib/dates'
 import { feedingRows, feedingUppers } from '../data'
 import type { FeedMethod } from '../lib/db'
@@ -42,6 +44,25 @@ export default function FeedLog() {
       : feed.minsSinceLast >= 60
         ? `${Math.floor(feed.minsSinceLast / 60)}${tf.hourShort} ${feed.minsSinceLast % 60}${tf.minShort}`
         : `${feed.minsSinceLast} ${tf.minShort}`
+
+  // The next feed the day program plans, and how long until it. The program is
+  // the source — not "last feed plus an interval" — because it is the plan the
+  // caregiver wrote, and the Day dashboard counts down to the same slot.
+  // Minutes-of-day, wrapping: after the last feed of the day the next one is
+  // tomorrow's first.
+  const schedule = useSchedule()
+  const now = useNow()
+  const nextFeed = (() => {
+    const nowMins = now.getHours() * 60 + now.getMinutes()
+    let best: { time: string; wait: number } | null = null
+    for (const slot of schedule) {
+      if (slot.type !== 'feed' && slot.type !== 'meal') continue
+      // A slot starting this very minute is now, not a day away.
+      const wait = (minutesOfDay(slot.time) - nowMins + 1440) % 1440
+      if (!best || wait < best.wait) best = { time: slot.time, wait }
+    }
+    return best
+  })()
 
   const band = baby ? bandIndex(baby.months, feedingUppers) : null
   const guideAmount = band != null ? t.feeding.rows[band].amount : null
@@ -102,10 +123,14 @@ export default function FeedLog() {
             <StatTile icon={<Milk className="size-4" />} label={tf.totalToday} value={`${Math.round(feed.todayMl)}`} unit={tf.mlShort} />
             <StatTile icon={<Hash className="size-4" />} label={tf.countToday} value={`${feed.todayFeeds.length}`} />
             <StatTile icon={<Clock className="size-4" />} label={tf.sinceLast} value={sinceText} />
+            {/* A countdown to the next planned feed. It took the place of the
+                "Last feed" clock time, which the tile beside it and the form's
+                own "Last feed" line both already say. */}
             <StatTile
-              icon={<BabyIcon className="size-4" />}
-              label={tf.lastFeed}
-              value={feed.lastFeed ? fmtTime(feed.lastFeed.fed_at, locale) : tf.never}
+              icon={<Timer className="size-4" />}
+              label={tf.nextFeed}
+              value={nextFeed ? formatDuration(nextFeed.wait, tf.hourShort, tf.minShort) : tf.never}
+              unit={nextFeed ? `· ${nextFeed.time}` : undefined}
             />
           </WidgetStatGrid>
         </>

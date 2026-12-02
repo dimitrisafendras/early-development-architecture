@@ -182,6 +182,19 @@ export async function ensureStopped(page: Page) {
   }
 }
 
+/**
+ * Choose an hour on the open clock dial and confirm it.
+ *
+ * The numbers on the dial are labels, not buttons — the dial itself takes the
+ * pointer, the way a finger dragged round it would — so the click is forced
+ * onto the label's position. Nothing is committed until OK.
+ */
+export async function pickHour(page: Page, hour: number) {
+  const clock = page.locator('[data-slot="time-clock"]')
+  await clock.locator(`[data-clock-value="${hour}"]`).click({ force: true })
+  await clock.getByRole('button', { name: 'OK' }).click()
+}
+
 /** Switch the active child on `/baby`, which is where the picker lives. */
 export async function selectBaby(page: Page, name: string) {
   await page.goto('baby')
