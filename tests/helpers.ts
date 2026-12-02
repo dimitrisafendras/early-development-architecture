@@ -24,6 +24,7 @@ export interface SeedState {
   weatherCoords?: { lat: number; lon: number } | null
   customSchedules?: unknown[]
   navCollapsed?: boolean
+  navOrder?: string[]
   timelineLayout?: 'side' | 'top'
 }
 
