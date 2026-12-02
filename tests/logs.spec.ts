@@ -53,6 +53,19 @@ test.describe('feed log', () => {
     await expect(page.getByText('Yesterday')).toBeVisible()
   })
 
+  test('the next feed counts from the last logged feed, not from the plan', async ({ page }) => {
+    // The seeded feed is at 09:44. Every planned feed starts on a five-minute
+    // mark, and so does the gap between them — so a due time ending in 4 or 9
+    // can only have come from the logged feed plus the plan's interval. The
+    // first version read the next planned slot, which a baby does not keep to.
+    await page.goto('feed')
+    await hideOverlays(page)
+    const tile = page.locator('[data-slot="card"]', {
+      has: page.getByText('Next feed', { exact: true }),
+    })
+    await expect(tile).toContainText(/· \d{2}:\d[49]/)
+  })
+
   test('a future date cannot be chosen', async ({ page }) => {
     await page.goto('feed')
     await hideOverlays(page)
@@ -110,6 +123,40 @@ test.describe('tummy sessions', () => {
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
     await expect(page.getByText(/stop time has to come after/i)).toBeVisible()
   })
+})
+
+test('an untouched time field follows the clock, a picked one stays put', async ({ page }) => {
+  // The field used to be stamped once when the form mounted, so a page left
+  // open offered a stale time for a feed that is almost always happening now.
+  await page.clock.install({ time: new Date(2026, 5, 10, 10, 0, 0) })
+  await seedStore(page, {})
+  await seedFeeds(page, [])
+  await page.goto('feed')
+  await hideOverlays(page)
+
+  const time = page.locator('#f-when-time')
+  await expect(time).toContainText('10:00')
+  await page.clock.fastForward('20:00')
+  await expect(time).toContainText('10:20')
+
+  // Once a time is picked it is the caregiver's, and the clock leaves it alone.
+  await time.click()
+  await pickHour(page, 8)
+  await expect(time).toContainText('08:20')
+  await page.clock.fastForward('20:00')
+  await expect(time).toContainText('08:20')
+})
+
+test('with nothing logged, the next feed is the next planned one', async ({ page }) => {
+  await seedStore(page, {})
+  await seedFeeds(page, [])
+  await page.goto('feed')
+  await hideOverlays(page)
+  const tile = page.locator('[data-slot="card"]', {
+    has: page.getByText('Next feed', { exact: true }),
+  })
+  // A planned slot: on a five-minute mark.
+  await expect(tile).toContainText(/· \d{2}:\d[05]/)
 })
 
 test('a past tummy session can be logged by hand', async ({ page }) => {

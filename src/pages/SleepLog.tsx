@@ -162,6 +162,7 @@ export default function SleepLog() {
                   line is the *bottom* of the typical range — the end of it a
                   short night falls off. */}
               <TummyWeekChart
+                tool="sleep"
                 labels={week.map((d) => formatDateKey(d.key, locale, { weekday: 'short' }))}
                 minutes={week.map((d) => Math.round((d.mins / 60) * 10) / 10)}
                 target={range ? range[0] : 0}

@@ -268,7 +268,7 @@ export default function Tracker() {
             title={t.tracker.weekTitle}
             meta={`${daysOnTarget}/7 · ${t.tracker.statDaysOnTarget}`}
           >
-            <TummyWeekChart labels={weekLabels} minutes={weekMinutes} target={target} />
+            <TummyWeekChart tool="tummy" labels={weekLabels} minutes={weekMinutes} target={target} />
           </WidgetCard>
         </WidgetSplit>
       }

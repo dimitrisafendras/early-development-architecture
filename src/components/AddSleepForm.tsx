@@ -5,6 +5,7 @@ import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useFieldLabels } from '../lib/useFieldLabels'
+import { useNow } from '../lib/useNow'
 import { dateTimeKeyFromISO, isoFromDateTimeKey } from '../lib/dates'
 import { useT } from '../i18n'
 
@@ -42,10 +43,15 @@ export function AddSleepForm({
   // An hour ago to now, not now to now: the form opens on a *valid* sleep, so
   // it does not greet the caregiver with its own validation error, and an hour
   // is the shape of the thing being logged.
-  const [start, setStart] = useState(() =>
-    dateTimeKeyFromISO(new Date(Date.now() - 60 * 60_000).toISOString()),
-  )
-  const [end, setEnd] = useState(() => dateTimeKeyFromISO(new Date().toISOString()))
+  //
+  // Both follow the clock until the caregiver picks a time (`null` = not yet
+  // picked). They used to be stamped once when the form mounted, so a page left
+  // open offered — and opened the dial on — a "woke up" that was already stale.
+  const [pickedStart, setStart] = useState<string | null>(null)
+  const [pickedEnd, setEnd] = useState<string | null>(null)
+  const now = useNow()
+  const start = pickedStart ?? dateTimeKeyFromISO(new Date(now.getTime() - 60 * 60_000).toISOString())
+  const end = pickedEnd ?? dateTimeKeyFromISO(now.toISOString())
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -66,6 +72,8 @@ export function AddSleepForm({
     try {
       await onAdd({ started_at: startISO, ended_at: endISO, note: note.trim() || null })
       setNote('')
+      setStart(null)
+      setEnd(null)
     } finally {
       setBusy(false)
     }

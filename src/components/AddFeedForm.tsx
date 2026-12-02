@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { SegmentedGroup } from '@/components/ui/segmented-group'
 import { nowDateTimeKey, useDateLocale } from '../lib/dates'
 import { useFieldLabels } from '../lib/useFieldLabels'
+import { useNow } from '../lib/useNow'
 import { todayKey } from '../lib/schedule'
 import type { FeedMethod } from '../lib/db'
 import { useT } from '../i18n'
@@ -72,7 +73,13 @@ export function AddFeedForm({
   const [method, setMethod] = useState<FeedMethod>('bottle')
   const [amount, setAmount] = useState<number | null>(null)
   const [minutes, setMinutes] = useState<number | null>(null)
-  const [when, setWhen] = useState(nowDateTimeKey())
+  // `null` means "now", and stays now: until the caregiver picks a time the
+  // field follows the clock. It used to be stamped once when the form mounted,
+  // so a page left open for twenty minutes offered a time twenty minutes old —
+  // and the dial opened on it — for a feed that is almost always happening now.
+  const [picked, setWhen] = useState<string | null>(null)
+  const now = useNow()
+  const when = picked ?? nowDateTimeKey(now)
   const [note, setNote] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -83,7 +90,7 @@ export function AddFeedForm({
     setMethod(last.method)
     setAmount(last.amount_ml)
     setMinutes(last.minutes)
-    setWhen(nowDateTimeKey())
+    setWhen(null)
   }
 
   // One tap: log an identical feed to the last one, stamped now.
@@ -108,7 +115,8 @@ export function AddFeedForm({
     setBusy(true)
     try {
       await onAdd({
-        fed_at: compact ? new Date().toISOString() : new Date(when).toISOString(),
+        // An untouched field is the instant of the tap, not the minute last drawn.
+        fed_at: compact || picked == null ? new Date().toISOString() : new Date(picked).toISOString(),
         method,
         amount_ml: method === 'breast' ? null : amount,
         minutes: method === 'breast' ? minutes : null,
@@ -118,7 +126,7 @@ export function AddFeedForm({
       setMinutes(null)
       setNote('')
       setNoteOpen(false)
-      setWhen(nowDateTimeKey())
+      setWhen(null)
     } finally {
       setBusy(false)
     }

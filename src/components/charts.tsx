@@ -66,7 +66,26 @@ const CHART_STEPS = {
  */
 export type ChartScheme = 'light' | 'dark'
 
-function useChartColors(scheme?: ChartScheme) {
+/**
+ * `tool` draws a chart in a tool page's hue instead of the palette's.
+ *
+ * `/feed`, `/sleep` and `/tracker` wear their activity's hue (`[data-tool]` in
+ * `index.css`), and every token-coloured thing on them follows. A chart cannot:
+ * chart.js needs a literal colour, so without this the week chart stayed the
+ * palette's pink on an otherwise cyan page. These are the Tailwind steps the
+ * CSS blocks were tuned to — 700 on light, 400 on dark — so the bars match the
+ * buttons beside them. The printable report passes no `tool` and keeps the
+ * palette: it is not a tool page.
+ */
+export type ChartTool = 'feed' | 'sleep' | 'tummy'
+
+const TOOL_HUES: Record<ChartTool, Record<ChartScheme, string>> = {
+  feed: { light: '#0e7490', dark: '#22d3ee' },
+  sleep: { light: '#4338ca', dark: '#818cf8' },
+  tummy: { light: '#4d7c0f', dark: '#a3e635' },
+}
+
+function useChartColors(scheme?: ChartScheme, tool?: ChartTool) {
   const themeDark = useAppStore((s) => s.dark)
   const palette = useAppStore((s) => s.palette)
   const dark = scheme ? scheme === 'dark' : themeDark
@@ -76,7 +95,7 @@ function useChartColors(scheme?: ChartScheme) {
     grid: dark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(100, 116, 139, 0.15)',
     neutral: dark ? '#64748b' : '#cbd5e1',
     surface: dark ? '#262626' : '#ffffff',
-    primary: rampStep(palette, CHART_STEPS.primary[mode]),
+    primary: tool ? TOOL_HUES[tool][mode] : rampStep(palette, CHART_STEPS.primary[mode]),
     primarySoft: rampStep(palette, CHART_STEPS.soft[mode]),
   }
 }
@@ -176,6 +195,7 @@ export function TummyWeekChart({
   minutes,
   target,
   scheme,
+  tool,
   seriesLabel,
   tickSuffix,
 }: {
@@ -183,6 +203,8 @@ export function TummyWeekChart({
   minutes: number[]
   target: number
   scheme?: ChartScheme
+  /** The tool page this chart sits on, if any — see `ChartTool`. */
+  tool?: ChartTool
   /**
    * What the bars are, when they are not minutes of tummy time.
    *
@@ -195,7 +217,7 @@ export function TummyWeekChart({
   /** Unit appended to each y tick. Defaults to the minute mark. */
   tickSuffix?: string
 }) {
-  const c = useChartColors(scheme)
+  const c = useChartColors(scheme, tool)
   // The two series and the axis suffix are the only strings in this file that
   // were written inline rather than passed in, which is exactly why they were
   // the only ones never translated: a Greek `/tracker` drew a legend reading
@@ -261,6 +283,7 @@ export function FeedWeekChart({
   mlLabel,
   feedsLabel,
   scheme,
+  tool,
 }: {
   labels: string[]
   ml: number[]
@@ -268,8 +291,10 @@ export function FeedWeekChart({
   mlLabel: string
   feedsLabel: string
   scheme?: ChartScheme
+  /** The tool page this chart sits on, if any — see `ChartTool`. */
+  tool?: ChartTool
 }) {
-  const c = useChartColors(scheme)
+  const c = useChartColors(scheme, tool)
   return (
     <div style={{ position: 'relative', height: 240 }}>
       <Bar
