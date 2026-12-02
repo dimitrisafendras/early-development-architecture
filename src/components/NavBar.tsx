@@ -1,12 +1,15 @@
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BookOpen, CalendarRange, FileDown } from 'lucide-react'
+import { ArrowUpDown, Check, GripVertical, RotateCcw } from 'lucide-react'
 import { GlassNav } from '@dimitrisafendras/liquid-glass'
 import { cn } from '@/lib/utils'
 import { AccountControl } from './AccountControl'
 import { SettingsMenu } from './SettingsMenu'
 import { HeaderInfo, HeaderIdentity } from './HeaderContext'
 import { NotificationBell } from './NotificationBell'
-import { appAreas } from '../lib/appAreas'
+import { saveNavOrder, useNavItems } from '../lib/navOrder'
+import { useReorder } from '../lib/useReorder'
+import { useAppStore } from '../store'
 import { useT } from '../i18n'
 
 /**
@@ -85,48 +88,115 @@ export function NavBar() {
  */
 function MobileActions({ activeHref }: { activeHref: string }) {
   const t = useT()
-  // Day + the tool areas, plus the Wiki, as labelled dropdown rows.
-  const destinations = [
-    ...appAreas.map((a) => ({ to: a.to, Icon: a.Icon, label: a.label(t) })),
-    // The day programs sit with the tools they shape rather than in `appAreas`:
-    // that list drives the five-column mobile tab bar, and editing the day is
-    // something you do occasionally, not many times a day.
-    { to: '/schedule', Icon: CalendarRange, label: t.nav.programs },
-    { to: '/wiki', Icon: BookOpen, label: t.nav.wiki },
-    // Same reasoning as the rail: not a bottom-tab area — see SideNav.
-    { to: '/export', Icon: FileDown, label: t.report.title },
-  ]
+  // Every destination, in the person's own order — the rail's list, and the
+  // rail's way of rearranging it (see SideNav). Two columns here, so Up and
+  // Down move an item by a row.
+  const items = useNavItems()
+  const customOrder = useAppStore((s) => s.navOrder.length > 0)
+  const [editing, setEditing] = useState(false)
+  const reorder = useReorder(
+    items.map((i) => i.to),
+    saveNavOrder,
+    2,
+  )
+  const byPath = new Map(items.map((i) => [i.to, i]))
+  const movedLabel = reorder.moved ? byPath.get(reorder.moved.key)?.label(t) : null
+  const rowShape =
+    'flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/70'
+  const control =
+    'inline-flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/70'
   return (
     <div className="flex flex-col gap-3">
       <HeaderIdentity />
-      <ul className="grid grid-cols-2 gap-1">
-        {destinations.map(({ to, Icon, label }) => {
+      <ul ref={reorder.listRef} className="grid grid-cols-2 gap-1">
+        {reorder.shown.map((to) => {
+          const item = byPath.get(to)
+          if (!item) return null
+          const { Icon } = item
+          const label = item.label(t)
           const active = activeHref === to
+          const held = reorder.dragging === to
           return (
-            <li key={to}>
-              <Link
-                to={to}
-                aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
-                  active
-                    ? 'bg-primary/15 text-foreground'
-                    : 'text-foreground/70 hover:bg-foreground/5 hover:text-foreground active:bg-foreground/10',
-                )}
-              >
-                <Icon className="size-4 shrink-0 text-primary" aria-hidden />
-                <span className="truncate">{label}</span>
-              </Link>
+            <li key={to} data-reorder-key={to}>
+              {editing ? (
+                <button
+                  type="button"
+                  {...reorder.itemProps(to)}
+                  aria-label={t.nav.reorderItem.replace('{label}', label)}
+                  className={cn(
+                    rowShape,
+                    // `touch-none`: a finger on a handle is a drag, not a scroll.
+                    'cursor-grab touch-none ring-1 ring-border/70 select-none ring-inset',
+                    held
+                      ? 'relative z-10 cursor-grabbing bg-primary/20 text-foreground shadow-lg ring-primary/60'
+                      : 'text-foreground/80',
+                  )}
+                >
+                  <Icon className="size-4 shrink-0 text-primary" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+                  <GripVertical className="size-4 shrink-0 text-foreground/40" aria-hidden />
+                </button>
+              ) : (
+                <Link
+                  to={to}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    rowShape,
+                    active
+                      ? 'bg-primary/15 text-foreground'
+                      : 'text-foreground/70 hover:bg-foreground/5 hover:text-foreground active:bg-foreground/10',
+                  )}
+                >
+                  <Icon className="size-4 shrink-0 text-primary" aria-hidden />
+                  <span className="truncate">{label}</span>
+                </Link>
+              )}
             </li>
           )
         })}
       </ul>
+      {editing && <p className="px-3 text-xs leading-snug text-muted-foreground">{t.nav.reorderHint}</p>}
+      {/* Where a keyboard move landed: the list moves silently otherwise. */}
+      <p className="sr-only" aria-live="polite">
+        {reorder.moved && movedLabel
+          ? t.nav.reorderMoved
+              .replace('{label}', movedLabel)
+              .replace('{n}', String(reorder.moved.index + 1))
+              .replace('{total}', String(reorder.shown.length))
+          : ''}
+      </p>
       <div className="flex flex-wrap items-center gap-1">
         <SettingsMenu
           withLabel
           triggerClassName="inline-flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-foreground/70 transition-colors hover:bg-foreground/5 hover:text-foreground active:bg-foreground/10"
         />
         <AccountControl variant="row" />
+        <button
+          type="button"
+          id="menu-reorder"
+          onClick={() => setEditing((on) => !on)}
+          aria-pressed={editing}
+          className={cn(
+            control,
+            editing
+              ? 'bg-primary text-primary-foreground'
+              : 'text-foreground/70 hover:bg-foreground/5 hover:text-foreground active:bg-foreground/10',
+          )}
+        >
+          {editing ? <Check className="size-4 shrink-0" aria-hidden /> : <ArrowUpDown className="size-4 shrink-0" aria-hidden />}
+          {editing ? t.nav.reorderDone : t.nav.reorder}
+        </button>
+        {editing && customOrder && (
+          <button
+            type="button"
+            id="menu-reorder-reset"
+            onClick={() => saveNavOrder([])}
+            className={cn(control, 'text-foreground/70 hover:bg-foreground/5 hover:text-foreground active:bg-foreground/10')}
+          >
+            <RotateCcw className="size-4 shrink-0" aria-hidden />
+            {t.nav.reorderReset}
+          </button>
+        )}
       </div>
     </div>
   )

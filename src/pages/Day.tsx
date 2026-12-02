@@ -661,10 +661,16 @@ function Timeline({
     const root = horizontal ? stripRef.current : areaRef.current?.getViewport()
     const el = itemRefs.current[currentSlot]
     if (!root || !el) return
-    const io = new IntersectionObserver(([e]) => setNowInView(e.intersectionRatio >= 0.75), {
-      root,
-      threshold: [0, 0.75, 1],
-    })
+    // The *last* entry, not the first. A callback is handed every change since
+    // the previous one, oldest first; on a busy main thread the step's first
+    // reading (off screen, before the list was centred) and its second (centred)
+    // arrive together, and reading `[0]` kept the stale one — so the day opened
+    // on "Jump to now" with the live step in the middle of the list, and stayed
+    // that way until something crossed a threshold again.
+    const io = new IntersectionObserver(
+      (entries) => setNowInView(entries[entries.length - 1].intersectionRatio >= 0.75),
+      { root, threshold: [0, 0.75, 1] },
+    )
     io.observe(el)
     return () => io.disconnect()
   }, [currentSlot, horizontal])

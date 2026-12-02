@@ -1,11 +1,13 @@
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BookOpen, CalendarRange, FileDown, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react'
+import { ArrowUpDown, Check, GripVertical, PanelLeftClose, PanelLeftOpen, RotateCcw } from 'lucide-react'
 import { GlassSurface } from '@dimitrisafendras/liquid-glass'
 import { cn } from '@/lib/utils'
 import { AccountControl } from './AccountControl'
 import { SettingsMenu } from './SettingsMenu'
 import { NotificationBell } from './NotificationBell'
-import { appAreas } from '../lib/appAreas'
+import { saveNavOrder, useNavItems } from '../lib/navOrder'
+import { useReorder } from '../lib/useReorder'
 import { useAppStore } from '../store'
 import { useT } from '../i18n'
 
@@ -13,9 +15,15 @@ import { useT } from '../i18n'
  * The desktop navigation: a full-height glass rail on the left, so vertical space
  * belongs to the page instead of a top bar. Slim by default — icons only, labels
  * as tooltips — and expandable to labelled rows with the toggle at its head; the
- * choice persists. Destinations are `appAreas` plus the day programs, the Wiki
- * and the report — the same set, in the same order, as the mobile dropdown. The
- * bottom tab bar carries `appAreas` alone; see the note beside the extras.
+ * choice persists. Destinations are `navDestinations` — the app areas plus the
+ * day programs, the Wiki and the report — in the person's own order, the same
+ * set and order as the mobile dropdown.
+ *
+ * **The order is the person's.** The button under the list turns the rows from
+ * links into handles: drag one, or move it with the arrow keys. It is a mode
+ * rather than always-on dragging because a link that starts a drag when the
+ * pointer slips is a link that sometimes does not navigate. See `navOrder.ts`
+ * for where the order is kept, and `useReorder.ts` for the dragging.
  *
  * Shown from `xl` up only; below that the floating `NavBar` (collapsed to a
  * hamburger) and the `BottomNav` tab bar take over.
@@ -25,19 +33,15 @@ export function SideNav() {
   const { pathname } = useLocation()
   const collapsed = useAppStore((s) => s.navCollapsed)
   const toggleNav = useAppStore((s) => s.toggleNav)
+  const customOrder = useAppStore((s) => s.navOrder.length > 0)
 
-  const destinations: { to: string; Icon: LucideIcon; label: string }[] = [
-    ...appAreas.map((a) => ({ to: a.to, Icon: a.Icon, label: a.label(t) })),
-    // The day programs sit with the tools they shape rather than in `appAreas`:
-    // that list drives the five-column mobile tab bar, and editing the day is
-    // something you do occasionally, not many times a day.
-    { to: '/schedule', Icon: CalendarRange, label: t.nav.programs },
-    { to: '/wiki', Icon: BookOpen, label: t.nav.wiki },
-    // Beside the Wiki rather than in `appAreas`: that list drives the mobile
-    // bottom tab bar, which is a five-column grid of the things you reach many
-    // times a day. Exporting a report is neither.
-    { to: '/export', Icon: FileDown, label: t.report.title },
-  ]
+  const items = useNavItems()
+  const [editing, setEditing] = useState(false)
+  const reorder = useReorder(
+    items.map((i) => i.to),
+    saveNavOrder,
+  )
+  const byPath = new Map(items.map((i) => [i.to, i]))
 
   // One row shape for links, the settings trigger and the account control, so the
   // rail reads as a single column of controls in both states.
@@ -45,7 +49,9 @@ export function SideNav() {
     'flex min-h-10 items-center rounded-xl text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
     collapsed ? 'w-10 justify-center px-0' : 'w-full gap-2.5 px-3',
   )
+  const quiet = 'text-foreground/50 hover:bg-foreground/5 hover:text-foreground'
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose
+  const movedLabel = reorder.moved ? byPath.get(reorder.moved.key)?.label(t) : null
 
   return (
     <aside
@@ -95,33 +101,109 @@ export function SideNav() {
         </div>
 
         <nav aria-label={t.nav.sections}>
-          <ul className="flex flex-col gap-0.5">
-            {destinations.map(({ to, Icon, label }) => {
+          <ul ref={reorder.listRef} className="flex flex-col gap-0.5">
+            {reorder.shown.map((to) => {
+              const item = byPath.get(to)
+              if (!item) return null
+              const { Icon } = item
+              const label = item.label(t)
               // `/wiki` also owns its topic pages, so keep it lit while inside one.
               const active = pathname === to || (to === '/wiki' && pathname.startsWith('/wiki/'))
+              const held = reorder.dragging === to
               return (
-                <li key={to} className={collapsed ? 'flex justify-center' : undefined}>
-                  <Link
-                    to={to}
-                    aria-current={active ? 'page' : undefined}
-                    title={label}
-                    className={cn(
-                      row,
-                      active
-                        ? 'bg-primary/15 text-foreground'
-                        : 'text-foreground/70 hover:bg-foreground/5 hover:text-foreground',
-                    )}
-                  >
-                    <Icon
-                      className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-foreground/50')}
-                      aria-hidden
-                    />
-                    {!collapsed && <span className="truncate">{label}</span>}
-                  </Link>
+                <li key={to} data-reorder-key={to} className={collapsed ? 'flex justify-center' : undefined}>
+                  {editing ? (
+                    <button
+                      type="button"
+                      {...reorder.itemProps(to)}
+                      aria-label={t.nav.reorderItem.replace('{label}', label)}
+                      title={label}
+                      className={cn(
+                        row,
+                        // `touch-none`: a finger on a handle is a drag, not a scroll.
+                        'cursor-grab touch-none ring-1 ring-border/70 select-none ring-inset',
+                        held
+                          ? 'relative z-10 cursor-grabbing bg-primary/20 text-foreground shadow-lg ring-primary/60'
+                          : 'text-foreground/80 hover:bg-foreground/5',
+                      )}
+                    >
+                      <Icon className={cn('size-4 shrink-0', held ? 'text-primary' : 'text-foreground/50')} aria-hidden />
+                      {!collapsed && (
+                        <>
+                          <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+                          <GripVertical className="size-4 shrink-0 text-foreground/40" aria-hidden />
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <Link
+                      to={to}
+                      aria-current={active ? 'page' : undefined}
+                      title={label}
+                      className={cn(
+                        row,
+                        active
+                          ? 'bg-primary/15 text-foreground'
+                          : 'text-foreground/70 hover:bg-foreground/5 hover:text-foreground',
+                      )}
+                    >
+                      <Icon
+                        className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-foreground/50')}
+                        aria-hidden
+                      />
+                      {!collapsed && <span className="truncate">{label}</span>}
+                    </Link>
+                  )}
                 </li>
               )
             })}
           </ul>
+
+          {/* Under the list it changes, and quiet: arranging the menu is a thing
+              done once, and it must not compete with the menu. */}
+          <div className={cn('mt-2 flex flex-col gap-0.5', collapsed && 'items-center')}>
+            <button
+              type="button"
+              id="nav-reorder"
+              onClick={() => setEditing((on) => !on)}
+              aria-pressed={editing}
+              aria-label={editing ? t.nav.reorderDone : t.nav.reorder}
+              title={editing ? t.nav.reorderDone : t.nav.reorder}
+              className={cn(row, editing ? 'bg-primary text-primary-foreground' : quiet)}
+            >
+              {editing ? (
+                <Check className="size-4 shrink-0" aria-hidden />
+              ) : (
+                <ArrowUpDown className="size-4 shrink-0" aria-hidden />
+              )}
+              {!collapsed && <span className="truncate">{editing ? t.nav.reorderDone : t.nav.reorder}</span>}
+            </button>
+            {editing && customOrder && (
+              <button
+                type="button"
+                id="nav-reorder-reset"
+                onClick={() => saveNavOrder([])}
+                aria-label={t.nav.reorderReset}
+                title={t.nav.reorderReset}
+                className={cn(row, quiet)}
+              >
+                <RotateCcw className="size-4 shrink-0" aria-hidden />
+                {!collapsed && <span className="truncate">{t.nav.reorderReset}</span>}
+              </button>
+            )}
+            {editing && !collapsed && (
+              <p className="px-3 pt-1 text-xs leading-snug text-muted-foreground">{t.nav.reorderHint}</p>
+            )}
+          </div>
+          {/* Where a keyboard move landed: the list moves silently otherwise. */}
+          <p className="sr-only" aria-live="polite">
+            {reorder.moved && movedLabel
+              ? t.nav.reorderMoved
+                  .replace('{label}', movedLabel)
+                  .replace('{n}', String(reorder.moved.index + 1))
+                  .replace('{total}', String(reorder.shown.length))
+              : ''}
+          </p>
         </nav>
 
         {/* Settings + account sit at the foot of the rail, out of the way. */}

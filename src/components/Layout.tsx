@@ -5,6 +5,7 @@ import { SideNav } from './SideNav'
 import { BottomNav } from './BottomNav'
 import { InstallPrompt } from './InstallPrompt'
 import { NotificationsProvider } from './NotificationsProvider'
+import { useNavOrderSync } from '../lib/navOrder'
 import { useScheduleSync } from '../lib/scheduleSync'
 
 /** The scrolling element from `lg` up (the shell itself doesn't scroll there),
@@ -37,6 +38,9 @@ export const APP_SCROLL_ID = 'app-scroll'
  * a tablet gets the fixed height without the rail.
  */
 export function Layout() {
+  // Here, once: the rail and the phone's menu both show the order, and two
+  // copies of the sync would each write the account.
+  useNavOrderSync()
   // The child's day programs are one list on the account; this keeps the
   // store's copy and that row the same — see `scheduleSync`.
   useScheduleSync()
