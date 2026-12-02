@@ -125,6 +125,28 @@ test.describe('tummy sessions', () => {
   })
 })
 
+test('an untouched time field follows the clock, a picked one stays put', async ({ page }) => {
+  // The field used to be stamped once when the form mounted, so a page left
+  // open offered a stale time for a feed that is almost always happening now.
+  await page.clock.install({ time: new Date(2026, 5, 10, 10, 0, 0) })
+  await seedStore(page, {})
+  await seedFeeds(page, [])
+  await page.goto('feed')
+  await hideOverlays(page)
+
+  const time = page.locator('#f-when-time')
+  await expect(time).toContainText('10:00')
+  await page.clock.fastForward('20:00')
+  await expect(time).toContainText('10:20')
+
+  // Once a time is picked it is the caregiver's, and the clock leaves it alone.
+  await time.click()
+  await pickHour(page, 8)
+  await expect(time).toContainText('08:20')
+  await page.clock.fastForward('20:00')
+  await expect(time).toContainText('08:20')
+})
+
 test('with nothing logged, the next feed is the next planned one', async ({ page }) => {
   await seedStore(page, {})
   await seedFeeds(page, [])
