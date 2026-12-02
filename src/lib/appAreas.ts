@@ -1,4 +1,15 @@
-import { CalendarCheck, Timer, Milk, Moon, Baby, Users, type LucideIcon } from 'lucide-react'
+import {
+  BookOpen,
+  CalendarCheck,
+  CalendarRange,
+  FileDown,
+  Timer,
+  Milk,
+  Moon,
+  Baby,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
 import type { Messages } from '../i18n'
 
 export interface AppArea {
@@ -62,3 +73,47 @@ export const appAreas: AppArea[] = [
 
 /** The areas that take a tab on the phone's bottom bar, in bar order. */
 export const bottomTabs: AppArea[] = appAreas.filter((a) => a.bottomTab)
+
+/** A place the navigation can take you: an app area, or one of the extras below. */
+export interface NavDestination {
+  to: string
+  Icon: LucideIcon
+  label: (t: Messages) => string
+}
+
+/**
+ * Every destination of the desktop rail and of the phone's menu, in the default
+ * order: the app areas, then the three that are not tabs.
+ *
+ * The extras sit here rather than in `appAreas` because that list drives the
+ * five-column bottom tab bar, which is for the things you reach many times a
+ * day. Editing the day programs, reading the Wiki and exporting a report are
+ * not. The rail and the menu each used to spell this list out for themselves;
+ * one list is what lets the person's own order (`navOrder.ts`) apply to both.
+ */
+export const navDestinations: NavDestination[] = [
+  ...appAreas,
+  { to: '/schedule', Icon: CalendarRange, label: (t) => t.nav.programs },
+  { to: '/wiki', Icon: BookOpen, label: (t) => t.nav.wiki },
+  { to: '/export', Icon: FileDown, label: (t) => t.report.title },
+]
+
+/**
+ * `items` in the person's order.
+ *
+ * `order` is a list of paths. A destination it does not name — one added to the
+ * app after the order was saved — keeps its default place after the named ones,
+ * so a new page is never missing from the menu of someone who once rearranged
+ * it. A path that names nothing is ignored.
+ */
+export function inNavOrder<T extends { to: string }>(items: T[], order: string[]): T[] {
+  if (!order.length) return items
+  const rank = (item: T, i: number) => {
+    const at = order.indexOf(item.to)
+    return at >= 0 ? at : order.length + i
+  }
+  return items
+    .map((item, i) => ({ item, at: rank(item, i) }))
+    .sort((a, b) => a.at - b.at)
+    .map(({ item }) => item)
+}

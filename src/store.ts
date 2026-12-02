@@ -66,6 +66,14 @@ interface AppState {
   /** Desktop sidebar collapsed to an icon rail. Defaults to collapsed so the
    *  page gets the width; expanded state persists across sessions. */
   navCollapsed: boolean
+  /**
+   * The navigation's destinations (paths) in the person's order. Empty is the
+   * default order. Write it through `saveNavOrder` (`src/lib/navOrder.ts`),
+   * which also saves it to the account; `setNavOrder` alone stays on this
+   * device.
+   */
+  navOrder: string[]
+  setNavOrder: (order: string[]) => void
   /** The activity the Today page is showing, whose hue the page wears (see
    *  `data-tool` in `App.tsx`). Null on every other page. Not persisted. */
   dayTool: string | null
@@ -187,6 +195,8 @@ export const useAppStore = create<AppState>()(
       customSchedules: [],
       setCustomSchedules: (list) => set({ customSchedules: sortSchedules(list) }),
       navCollapsed: true,
+      navOrder: [],
+      setNavOrder: (navOrder) => set({ navOrder }),
       dayTool: null,
       setDayTool: (dayTool) => set({ dayTool }),
       toggleNav: () => set((state) => ({ navCollapsed: !state.navCollapsed })),
@@ -283,6 +293,7 @@ export const useAppStore = create<AppState>()(
         cardOrder: state.cardOrder,
         customSchedules: state.customSchedules,
         navCollapsed: state.navCollapsed,
+        navOrder: state.navOrder,
         timelineLayout: state.timelineLayout,
         openSections: state.openSections,
         notifSeen: state.notifSeen,
