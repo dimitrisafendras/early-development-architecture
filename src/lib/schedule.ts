@@ -38,28 +38,6 @@ export function formatDuration(mins: number, h: string, m: string): string {
 }
 
 /**
- * How long the day leaves between one feed and the next, in minutes — the
- * median gap between consecutive feed and meal slots round the clock, or
- * `null` when the day has fewer than two.
- *
- * The median, not the mean: a day of 3.5-hour gaps with one 3-hour evening gap
- * is a 3.5-hour day, and a toddler's long overnight gap must not stretch every
- * daytime one. With an even count the lower of the two middle gaps wins, so a
- * tie reminds a little early rather than a little late.
- */
-export function feedIntervalMins(schedule: { time: string; type: string }[]): number | null {
-  const starts = schedule
-    .filter((s) => s.type === 'feed' || s.type === 'meal')
-    .map((s) => minutesOfDay(s.time))
-    .sort((a, b) => a - b)
-  if (starts.length < 2) return null
-  const gaps = starts
-    .map((start, i) => (starts[(i + 1) % starts.length] - start + DAY) % DAY)
-    .sort((a, b) => a - b)
-  return gaps[Math.floor((gaps.length - 1) / 2)]
-}
-
-/**
  * Whether a moment is part of the day that started on `day`.
  *
  * Every moment is, except one marked every-other-day (`alternateFrom`): that
@@ -88,6 +66,8 @@ export interface LoggedMoment {
    * did it — so a feed passes its own stamp here.
    */
   end?: Date
+  /** What to say about it on the timeline: the amount, or the length. */
+  note?: string
 }
 
 /** How the live day differs from the program. */
@@ -141,7 +121,11 @@ export function cycleStart(now: Date): Date {
  *   dropped; one still running when the logged moment began ends there.
  * - **The past is what was logged.** Earlier logs of the cycle become moments
  *   of their own (`logged`), and replace the planned moments of their kind
- *   before the newest log. A kind nobody logged keeps its plan.
+ *   before the newest log. A kind nobody logged keeps its plan, cut where a
+ *   logged moment starts inside it.
+ * - **On plan is still logged.** A log within five minutes of its planned
+ *   moment moves nothing, but the moment is marked `logged` and carries the
+ *   log's note — `nextFeedOf` counts from it.
  * - **The shift ends with the cycle.** A log from before the 06:00 cut does not
  *   move today.
  *
@@ -201,7 +185,6 @@ export function shiftScheduleToLog(
   // On plan: the day does not move, but what was logged before is still shown.
   const onPlan = Math.abs(delta) < MIN_SHIFT_MIN && Math.abs(newStart - anchorRank) < MIN_SHIFT_MIN
   if (onPlan) {
-    if (inCycle.length === 1) return unchanged
     delta = 0
     newStart = anchorRank
     newMins = anchor.mins
@@ -226,8 +209,13 @@ export function shiftScheduleToLog(
       mins: Math.max(1, Math.min(end, newStart) - start),
       planned: like.time,
       logged: true,
+      loggedNote: log.note,
     })
   }
+  // Where each of those starts, so a planned moment of another kind can end
+  // there: a nap nobody logged, planned 09:30 to 12:30, did not run through
+  // the feed that was logged at 10:30.
+  const historyStarts = history.map((h) => clockRank(h.time))
   const replaced = (type: string) =>
     [...loggedKinds].some((kind) => kinds[kind].includes(type))
 
@@ -242,6 +230,7 @@ export function shiftScheduleToLog(
         mins: newMins,
         planned: slot.time,
         logged: true,
+        loggedNote: latest.note,
       })
     } else if (rank >= anchorRank) {
       moved.push({ ...slot, time: clockAt(minutesOfDay(slot.time) + delta), planned: slot.time })
@@ -251,7 +240,8 @@ export function shiftScheduleToLog(
       // second feed at 12:30. A kind nobody logged keeps its planned moments,
       // cut where the logged one began so the two do not overlap.
       if (replaced(slot.type)) continue
-      past.push(rank + slot.mins > newStart ? { ...slot, mins: newStart - rank } : slot)
+      const until = Math.min(newStart, ...historyStarts.filter((start) => start > rank))
+      past.push(rank + slot.mins > until ? { ...slot, mins: until - rank } : slot)
     }
     // else: planned to start after the matched moment's new start but before
     // its old one — overtaken, so it is not part of today any more.
@@ -266,6 +256,61 @@ export function shiftScheduleToLog(
       ? null
       : { minutes: delta, kind: latest.kind, loggedAt: clockAt(DAY_ANCHOR_MIN + rankOf(latest.end ?? latest.at)) },
   }
+}
+
+/**
+ * The next feed of the live day — the one time both `/feed` and the Day
+ * timeline name.
+ *
+ * `live` is what `useLiveSchedule` returns; `plan` is the program, read only
+ * for tomorrow's first feed once today has none left.
+ *
+ * The rule, in the timeline's own terms: the first feed or meal on it that
+ * nobody has logged, after the last one somebody has.
+ *
+ * - **Fed today:** the feed after the last logged one is next, and stays next
+ *   until it is logged. A feed that is overdue is "now", not skipped — skipping
+ *   it would point the tile at a feed three hours further on.
+ * - **Nothing logged today:** there is no log to count from, so a planned feed
+ *   is over when its time is, and the next one still to end is next.
+ *
+ * The `/feed` tile used to work its own time out — last feed plus the median
+ * gap between planned feeds — which agreed with the timeline only while a feed
+ * was the newest log. Log a sleep after it and the two screens were twenty
+ * minutes apart, each of them sure.
+ */
+export function nextFeedOf(
+  live: ScheduleSlot[],
+  plan: ScheduleSlot[],
+  now: Date = new Date(),
+): { time: string; at: Date } | null {
+  const isFeed = (s: ScheduleSlot) => s.type === 'feed' || s.type === 'meal'
+  const start = cycleStart(now).getTime()
+  const atOf = (s: ScheduleSlot) => start + clockRank(s.time) * 60_000
+
+  let lastLogged = -1
+  live.forEach((s, i) => {
+    if (isFeed(s) && s.logged) lastLogged = i
+  })
+  for (let i = lastLogged + 1; i < live.length; i++) {
+    const slot = live[i]
+    if (!isFeed(slot)) continue
+    let at = atOf(slot)
+    if (lastLogged < 0) {
+      if (at + slot.mins * 60_000 <= now.getTime()) continue
+    } else if (at < atOf(live[lastLogged])) {
+      // Shifted past the 06:00 cut: it is tomorrow morning, not this one.
+      at += DAY * 60_000
+    }
+    return { time: slot.time, at: new Date(at) }
+  }
+
+  // Today's feeds are all behind us: tomorrow's first, as the program has it.
+  let first: ScheduleSlot | null = null
+  for (const slot of plan) {
+    if (isFeed(slot) && (!first || clockRank(slot.time) < clockRank(first.time))) first = slot
+  }
+  return first ? { time: first.time, at: new Date(start + (clockRank(first.time) + DAY) * 60_000) } : null
 }
 
 /**

@@ -259,3 +259,97 @@ test('the past half of the timeline is what was logged', async ({ page }) => {
   // And a logged moment says so.
   expect(await page.locator('[data-logged]').count()).toBeGreaterThanOrEqual(3)
 })
+
+const bottle = (id: string, h: number, m: number, amount_ml = 120) => ({
+  id,
+  fed_at: new Date(2026, 5, 10, h, m).toISOString(),
+  method: 'bottle',
+  amount_ml,
+  minutes: null,
+  note: null,
+})
+
+async function seedSleeps(page: import('@playwright/test').Page, rows: unknown[]) {
+  await page.addInitScript(
+    ([key, payload]) => localStorage.setItem(key as string, payload as string),
+    ['eda-sleep-local', JSON.stringify(rows)] as const,
+  )
+}
+
+const nextFeedTile = (page: import('@playwright/test').Page) =>
+  page.locator('[data-slot="card"]', { has: page.getByText('Next feed', { exact: true }) })
+
+test('a logged moment says how much, or how long', async ({ page }) => {
+  // "Logged" said that something happened and nothing about what: the amount
+  // was one screen away, on /feed, and the timeline is where the day is read.
+  await page.clock.install({ time: new Date(2026, 5, 10, 15, 10, 0) })
+  await seedStore(page, program)
+  await seedFeeds(page, [bottle('f3', 15, 2, 90), bottle('f2', 11, 0, 110), bottle('f1', 8, 10)])
+  await seedSleeps(page, [
+    {
+      id: 's1',
+      started_at: new Date(2026, 5, 10, 9, 0).toISOString(),
+      ended_at: new Date(2026, 5, 10, 10, 20).toISOString(),
+      note: null,
+    },
+  ])
+  await page.goto('')
+  await hideOverlays(page)
+
+  const notes = page.locator('[data-logged-note]')
+  await expect(notes.filter({ hasText: 'Bottle · 120 ml' }).first()).toBeVisible()
+  await expect(notes.filter({ hasText: 'Bottle · 110 ml' }).first()).toBeVisible()
+  // With the time it was logged at: the range is the planned half hour, the
+  // stamp is the one thing somebody entered.
+  await expect(notes.filter({ hasText: '15:02 · Bottle · 90 ml' }).first()).toBeVisible()
+  // A sleep has no amount; its length is what was logged.
+  await expect(notes.filter({ hasText: '1h 20m' }).first()).toBeVisible()
+})
+
+test('a feed logged on plan moves nothing, and is still marked as logged', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 5, 10, 8, 0, 0) })
+  await seedStore(page, program)
+  await seedFeeds(page, [bottle('f1', 7, 28)])
+  await page.goto('')
+  await hideOverlays(page)
+
+  await expect(page.locator('#day-shift-note')).toHaveCount(0)
+  await expect(page.locator('[data-logged-note]').first()).toHaveText('07:28 · Bottle · 120 ml')
+  await expect(page.getByText('12:30').first()).toBeVisible()
+})
+
+test('the next feed is one time, on the timeline and on the feed log', async ({ page }) => {
+  // The feed log worked its own time out — last feed plus the program's usual
+  // gap — and agreed with the timeline only while a feed was the newest log.
+  // Here a sleep is: fed at 15:02, asleep since 15:40. The timeline moves the
+  // afternoon feed to 17:40; the old sum said 20:32.
+  await page.clock.install({ time: new Date(2026, 5, 10, 16, 4, 0) })
+  await seedStore(page, program)
+  await seedFeeds(page, [bottle('f3', 15, 2), bottle('f2', 11, 0), bottle('f1', 8, 0)])
+  await seedSleeps(page, [
+    { id: 's1', started_at: new Date(2026, 5, 10, 15, 40).toISOString(), ended_at: null, note: null },
+  ])
+  await page.goto('')
+  await hideOverlays(page)
+  await expect(page.getByText('17:40').first()).toBeVisible()
+
+  await page.goto('feed')
+  await hideOverlays(page)
+  await expect(nextFeedTile(page)).toContainText('· 17:40')
+  await expect(nextFeedTile(page)).toContainText('1h 36m')
+  // The tile beside it gives its clock time the same way.
+  const since = page.locator('[data-slot="card"]', { has: page.getByText('Since last feed', { exact: true }) })
+  await expect(since).toContainText('· 15:02')
+})
+
+test('an overdue feed is now, not skipped', async ({ page }) => {
+  // Fed at 11:45, so the afternoon feed is due 14:40 — and it is 16:30. The
+  // tile must not move on to a feed that is hours away.
+  await page.clock.install({ time: new Date(2026, 5, 10, 16, 30, 0) })
+  await seedStore(page, program)
+  await seedFeeds(page, [bottle('f1', 11, 45)])
+  await page.goto('feed')
+  await hideOverlays(page)
+  await expect(nextFeedTile(page)).toContainText('Now')
+  await expect(nextFeedTile(page)).toContainText('· 14:40')
+})

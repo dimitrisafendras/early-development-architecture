@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  ChevronDown,
   ChevronRight,
   Milk,
   BookOpen,
@@ -24,6 +25,7 @@ import { dayActivityMeta } from '../components/dayActivity'
 import { ActivityLink } from '../components/ActivityLink'
 import { AddFeedForm } from '../components/AddFeedForm'
 import { FeedProgress } from '../components/FeedProgress'
+import { DayGlance } from '../components/DayGlance'
 import { Card, CardContent } from '@/components/ui/card'
 import { WidgetCard } from '../components/WidgetPage'
 import { Button } from '@/components/ui/button'
@@ -42,6 +44,7 @@ import {
 import { useLiveSchedule } from '../lib/useLiveSchedule'
 import type { DayShift } from '../lib/schedule'
 import { useNow } from '../lib/useNow'
+import { useIsWide } from '../lib/useMediaQuery'
 import { wikiPath, findTopic } from '../sections/registry'
 import { useBabies } from '../lib/useBabies'
 import { useTummyTracker } from '../lib/useTummyTracker'
@@ -211,6 +214,7 @@ function MomentCard({
   const nextMeta = dayActivityMeta[next.type]
   const NextIcon = nextMeta.icon
   const a = meta.accent
+  const wide = useIsWide()
 
   return (
     <Card
@@ -372,7 +376,19 @@ function MomentCard({
                 carrying the day's *instructions*, and reading one meant reading
                 across both columns. The list answers when and what; this card
                 answers everything else about the one moment it is showing. */}
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{cur.detail}</p>
+            {/* Not on a phone while the moment is live. There the card's job
+                is the glance — what is now, how long is left, the three
+                numbers under it — and three lines of how-to between the
+                title and those numbers was what pushed them off the first
+                screen. A moment the caregiver tapped to read about keeps it. */}
+            <p
+              className={cn(
+                'mt-2 text-sm leading-relaxed text-muted-foreground',
+                isNow && 'hidden lg:block',
+              )}
+            >
+              {cur.detail}
+            </p>
           </div>
 
         </div>
@@ -394,6 +410,12 @@ function MomentCard({
             muted eyebrow cannot be mistaken for the 2xl display title above it.
             Moving it off the title's line also gives that title back the width
             it was losing to a square. */}
+        {/* Last feed, next feed, asleep or awake — see `DayGlance`. Not
+            rendered from `lg`, rather than hidden there: a hidden copy of
+            the day's times is still the first match for anything that
+            looks a time up on this page. */}
+        {!wide && <DayGlance schedule={schedule} now={now} />}
+
         <button
           type="button"
           onClick={() => onSelectSlot(nextIdx)}
@@ -499,7 +521,10 @@ function MomentTool({ type, isNow, accent }: { type: DayActivity; isNow: boolean
     <Card className="flex min-h-0 flex-col shadow-[0_14px_36px_-22px_rgb(0_0_0/0.5)] lg:flex-1">
       <CardContent className="flex min-h-0 flex-1 flex-col">
         {isNow && (
-          <Eyebrow tone="muted" className="mb-3 flex items-center gap-2">
+          // From `lg` only: on a phone the logger sits directly under the
+          // moment it belongs to, and a caption saying so is a line of the
+          // first screen spent on the obvious.
+          <Eyebrow tone="muted" className="mb-3 hidden items-center gap-2 lg:flex">
             <span className="size-1.5 rounded-full" style={{ backgroundColor: accent }} aria-hidden />
             {t.day.panelToolHint}
           </Eyebrow>
@@ -516,7 +541,9 @@ function MomentTool({ type, isNow, accent }: { type: DayActivity; isNow: boolean
               const Widget = momentWidgets[type]
               return Widget ? <Widget /> : <TopicInfo type={type} />
             })()}
-            <MomentTips type={type} />
+            {/* Keyed by the kind, so a phone folds the tips again for each
+                moment: open on "sleep" must not mean open on "feed". */}
+            <MomentTips key={type} type={type} />
           </div>
         </GlassScrollArea>
       </CardContent>
@@ -1257,6 +1284,20 @@ function Timeline({
                           <span data-logged className="opacity-70">{` · ${t.day.logged}`}</span>
                         )}
                       </span>
+                      {/* How much, or how long — the log's own numbers. On a
+                          line of its own: the range above does not wrap, and
+                          "· Bottle · 120 ml" after it does not fit a phone. */}
+                      {slot.loggedNote && (
+                        <span
+                          data-logged-note
+                          className={cn(
+                            'block text-xs leading-none font-medium tabular-nums',
+                            isNow || isSelected ? 'text-foreground' : 'text-muted-foreground',
+                          )}
+                        >
+                          {slot.loggedNote}
+                        </span>
+                      )}
                       {/* Named after what it opens, not after where it goes.
                           "Read more in the Wiki" was the same sentence under
                           every one of the day's twenty-eight moments — it told
@@ -1401,22 +1442,50 @@ function MomentTips({ type }: { type: DayActivity }) {
   // the *activity*, on the one screen where those two never agree.
   const hue = dayActivityMeta[type]
   const Icon = safety ? ShieldCheck : Lightbulb
+  // **Folded on a phone, open from `lg`.** The tips are four or five sentences
+  // under every moment, and on a phone they made the home screen two screens
+  // long before the day's timeline began. The heading stays — a safety rule
+  // whose title is on screen is one tap away, not gone — and it is a button
+  // there and a plain heading on a desktop, where there is nothing to fold.
+  const wide = useIsWide()
+  const [open, setOpen] = useState(false)
+  const heading = (
+    <>
+      <Icon className={cn('size-4 shrink-0', hue.text)} />
+      <span className="min-w-0 flex-1">{title}</span>
+    </>
+  )
   return (
     <div className="border-t border-border pt-4">
-      <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-        <Icon className={cn('size-4 shrink-0', hue.text)} />
-        {title}
-      </p>
-      <BulletList
-        className="mt-3"
-        dotClassName={hue.bar}
-        items={items.map((item) => (
-          <>
-            <span className="font-medium text-foreground">{stripColon(item.title)}.</span>{' '}
-            <span className="text-muted-foreground">{item.text}</span>
-          </>
-        ))}
-      />
+      {wide ? (
+        <p className="flex items-center gap-2 text-sm font-semibold text-foreground">{heading}</p>
+      ) : (
+        <button
+          type="button"
+          id="moment-tips-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((on) => !on)}
+          className="-my-1 flex min-h-9 w-full items-center gap-2 rounded-lg text-left text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+        >
+          {heading}
+          <ChevronDown
+            aria-hidden
+            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}
+          />
+        </button>
+      )}
+      {(wide || open) && (
+        <BulletList
+          className="mt-3"
+          dotClassName={hue.bar}
+          items={items.map((item) => (
+            <>
+              <span className="font-medium text-foreground">{stripColon(item.title)}.</span>{' '}
+              <span className="text-muted-foreground">{item.text}</span>
+            </>
+          ))}
+        />
+      )}
     </div>
   )
 }
@@ -1482,6 +1551,8 @@ function SleepWidget() {
   const { currentBaby } = useBabies()
   const locale = useDateLocale()
   const log = useSleepLog(currentBaby?.id ?? null, currentBaby?.household_id ?? null)
+  const wide = useIsWide()
+  const [pastOpen, setPastOpen] = useState(false)
 
   return (
     <div className="flex flex-col gap-4">
@@ -1500,7 +1571,26 @@ function SleepWidget() {
       {/* `idPrefix`, because `/sleep` can be mounted a route away and two
           `<label for="sleep-start">` in one document bind to whichever input the
           browser reaches first. */}
-      <AddSleepForm onAdd={log.add} compact idPrefix="day-sleep" />
+      {/* On a phone the form for a sleep that already ended is behind a
+          button: the console above is what the moment is for, and four date
+          and time fields under it doubled the card's height for the rarer
+          case. From `lg` it is open, as it was. */}
+      {!wide && (
+        <button
+          type="button"
+          id="day-past-sleep"
+          aria-expanded={pastOpen}
+          onClick={() => setPastOpen((on) => !on)}
+          className="flex min-h-9 w-full items-center gap-2 rounded-lg text-left text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+        >
+          <span className="min-w-0 flex-1">{t.day.pastSleep}</span>
+          <ChevronDown
+            aria-hidden
+            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', pastOpen && 'rotate-180')}
+          />
+        </button>
+      )}
+      {(wide || pastOpen) && <AddSleepForm onAdd={log.add} compact idPrefix="day-sleep" />}
 
       <ActivityLink to="/sleep" activity="sleep" touch>
         {tsl.title}
