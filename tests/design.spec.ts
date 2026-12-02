@@ -675,9 +675,13 @@ test('every activity kind offers tips, not only sleep', async ({ page }) => {
       page.getByText(TIP_HEADINGS[type], { exact: false }).first(),
       `${type} has no tips`,
     ).toBeVisible()
+    // On a phone the tips are folded under their heading; open them.
+    const fold = page.locator('#moment-tips-toggle')
+    if (await fold.count()) await fold.click()
 
     const paint = await page.evaluate((heading) => {
-      const head = [...document.querySelectorAll('p')].find((p) =>
+      // A `<p>` on a desktop, the fold's `<button>` on a phone.
+      const head = [...document.querySelectorAll('p, button')].find((p) =>
         p.textContent?.includes(heading),
       )
       const icon = head?.querySelector('svg')

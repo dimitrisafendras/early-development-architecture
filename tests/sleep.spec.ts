@@ -168,6 +168,11 @@ test('the sleep moment offers the sleep log, not just its rules', async ({ page 
 
   // Both halves of the logger, and the way to the full page.
   await expect(page.getByRole('button', { name: 'Start sleep' })).toBeVisible()
+  // On a phone the form for a past sleep and the rules are folded under
+  // their headings — one tap away, and the headings themselves are there.
+  for (const fold of ['#day-past-sleep', '#moment-tips-toggle']) {
+    if (await page.locator(fold).count()) await page.locator(fold).click()
+  }
   await expect(page.getByRole('button', { name: 'Log sleep' })).toBeVisible()
   await expect(page.getByRole('link', { name: /Sleep Log/ })).toBeVisible()
   // The rules stay — they are a safety directive, and this is the moment they
