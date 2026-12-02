@@ -1251,6 +1251,20 @@ function Timeline({
                           <span data-logged className="opacity-70">{` · ${t.day.logged}`}</span>
                         )}
                       </span>
+                      {/* How much, or how long — the log's own numbers. On a
+                          line of its own: the range above does not wrap, and
+                          "· Bottle · 120 ml" after it does not fit a phone. */}
+                      {slot.loggedNote && (
+                        <span
+                          data-logged-note
+                          className={cn(
+                            'block text-xs leading-none font-medium tabular-nums',
+                            isNow || isSelected ? 'text-foreground' : 'text-muted-foreground',
+                          )}
+                        >
+                          {slot.loggedNote}
+                        </span>
+                      )}
                       {/* Named after what it opens, not after where it goes.
                           "Read more in the Wiki" was the same sentence under
                           every one of the day's twenty-eight moments — it told
