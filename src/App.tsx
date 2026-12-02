@@ -30,7 +30,11 @@ const toolByPath: Record<string, string> = {
 
 export default function App() {
   const { pathname } = useLocation()
-  const tool = toolByPath[pathname]
+  // A tool page wears its own activity; the Today page wears the one it is
+  // showing, which it reports through the store because it changes with the
+  // clock and the logs rather than with the route.
+  const dayTool = useAppStore((s) => s.dayTool)
+  const tool = toolByPath[pathname] ?? dayTool ?? undefined
 
   // On `<html>`, not on the page: popovers and dialogs are portalled out of the
   // page, and a picker opened on the sleep page has to be the sleep colour too.

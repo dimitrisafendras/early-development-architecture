@@ -72,6 +72,15 @@ export default function Day() {
   const shiftKey = shift ? `${shift.loggedAt}/${shift.minutes}` : ''
   useEffect(() => setSelected(null), [shiftKey])
   const activeIdx = Math.min(selected ?? currentSlot, schedule.length - 1)
+  // The page wears the hue of the moment it is showing — the card, the rail
+  // and the logger inside it already do, and a palette-pink button under a
+  // cyan feed was the one thing on the screen that had not heard.
+  const setDayTool = useAppStore((s) => s.setDayTool)
+  const shownType = schedule[activeIdx]?.type ?? null
+  useEffect(() => {
+    setDayTool(shownType)
+    return () => setDayTool(null)
+  }, [shownType, setDayTool])
   const timelineLayout = useAppStore((s) => s.timelineLayout)
   // Selecting the live slot clears the override so the panel resumes following
   // the clock; any other slot is a sticky preview.
