@@ -11,6 +11,8 @@ import {
 import type { Palette } from '../store'
 
 const CURRENT_BABY_KEY = 'eda-current-baby'
+/** Tells every mounted copy of this hook which child was selected. */
+const CURRENT_BABY_EVENT = 'eda-current-baby-changed'
 
 // Module cache so navigating between routes shows the last-known babies
 // instantly and only shows a loading state on the very first fetch per user.
@@ -67,6 +69,17 @@ export function useBabies() {
     setCurrentBabyIdState(id)
     if (id) localStorage.setItem(CURRENT_BABY_KEY, id)
     else localStorage.removeItem(CURRENT_BABY_KEY)
+    window.dispatchEvent(new CustomEvent(CURRENT_BABY_EVENT, { detail: id }))
+  }, [])
+
+  // Each mounted copy keeps its own selection, and the shell mounts one that
+  // never unmounts (`useScheduleSync`). Without this, a child selected on a
+  // page stayed the old one there — and the day programs of one child would
+  // be read and saved for the other.
+  useEffect(() => {
+    const follow = (e: Event) => setCurrentBabyIdState((e as CustomEvent<string | null>).detail)
+    window.addEventListener(CURRENT_BABY_EVENT, follow)
+    return () => window.removeEventListener(CURRENT_BABY_EVENT, follow)
   }, [])
 
   const createBaby = useCallback(

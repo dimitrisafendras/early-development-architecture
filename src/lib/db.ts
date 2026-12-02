@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { Palette } from '../store'
+import type { AgeSchedule, Palette } from '../store'
 
 /**
  * Typed data-access for the synced feature tables. Every write stamps `owner`
@@ -118,6 +118,35 @@ export async function updateBaby(
 ): Promise<void> {
   const { error } = await client().from('babies').update(patch).eq('id', id)
   if (error) throw error
+}
+
+/**
+ * The day programs saved for one child, or `null` when nobody saved any yet.
+ * Returned as stored: `scheduleSync` checks the shape before it trusts it.
+ */
+export async function getBabyPrograms(id: string): Promise<unknown> {
+  const { data, error } = await client()
+    .from('babies')
+    .select('day_programs')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw error
+  return (data as { day_programs?: unknown } | null)?.day_programs ?? null
+}
+
+/**
+ * Replace the child's day programs. Throws when no row was written: an
+ * update that row-level security filters out is not an error to Postgres,
+ * and treating it as saved would mark a program clean that nobody else got.
+ */
+export async function saveBabyPrograms(id: string, programs: AgeSchedule[]): Promise<void> {
+  const { data, error } = await client()
+    .from('babies')
+    .update({ day_programs: programs })
+    .eq('id', id)
+    .select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('The day programs were not saved')
 }
 
 export async function deleteBaby(id: string): Promise<void> {
