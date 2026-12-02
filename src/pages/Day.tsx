@@ -636,6 +636,12 @@ function Timeline({
   const itemRefs = useRef<(HTMLLIElement | null)[]>([])
   const didCenter = useRef(false)
   const [nowInView, setNowInView] = useState(true)
+  // **On a phone the header is the title and nothing else.** The way back to
+  // now, the link to the editor and the note about a moved day are from `lg`
+  // only: under the glance they were three more things to read before the day
+  // itself started. Nothing is lost there — the moment card keeps its own
+  // "Jump to now", the menu has the editor, and each logged moment says so.
+  const wide = useIsWide()
 
   const centerOn = useCallback(
     (i: number, behavior: ScrollBehavior) => {
@@ -711,7 +717,7 @@ function Timeline({
       className="flex h-full min-h-0 flex-col"
       contentClassName="flex min-h-0 flex-1 flex-col"
       title={t.day.scheduleTitle}
-      meta={
+      meta={!wide ? undefined : (
         // A `span`, because `WidgetCard` renders `meta` inside one — a `div`
         // here was a block box inside an inline one.
         <span className="flex items-center gap-3">
@@ -736,12 +742,12 @@ function Timeline({
             <Pencil className="size-3.5" /> {t.day.editSchedule}
           </Link>
         </span>
-      }
+      )}
     >
         <div className="flex min-h-0 flex-1 flex-col">
         {/* Says the times below are not the program's, and why — otherwise a
             feed shown at 14:30 that the editor lists at 16:00 reads as a bug. */}
-        {shift && (
+        {shift && wide && (
           <p id="day-shift-note" className="mb-3 flex items-start gap-1.5 text-xs text-muted-foreground">
             <History aria-hidden className="mt-0.5 size-3.5 shrink-0 text-primary" />
             <span>

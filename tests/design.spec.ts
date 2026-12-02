@@ -492,7 +492,7 @@ test('every label on the day timeline clears 4.5:1', async ({ page }) => {
   }
 })
 
-test('both halves of the dashboard offer the way back to now', async ({ page }) => {
+test('both halves of the dashboard offer the way back to now', async ({ page, isMobile }) => {
   // The timeline's control appeared only once the live step had scrolled out of
   // view. But scrolling is not the only way to stop looking at now: tapping the
   // step directly above it puts the whole moment card on something that is not
@@ -516,7 +516,9 @@ test('both halves of the dashboard offer the way back to now', async ({ page }) 
       els.findIndex((b) => b.getAttribute('aria-current') === 'step'),
     )
     await steps.nth(nowIdx > 0 ? nowIdx - 1 : 1).click()
-    await expect(jump).toHaveCount(2)
+    // Both halves from `lg`. On a phone the day's card is headed by its title
+    // alone, so the moment card's copy is the one way back.
+    await expect(jump).toHaveCount(isMobile ? 1 : 2)
 
     await jump.first().click()
     await expect(jump).toHaveCount(0)
