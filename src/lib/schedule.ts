@@ -139,6 +139,9 @@ export function cycleStart(now: Date): Date {
  * - **What the log overtook is gone, and what it interrupted is cut.** A moment
  *   planned to start between the matched moment's new start and its old one is
  *   dropped; one still running when the logged moment began ends there.
+ * - **The past is what was logged.** Earlier logs of the cycle become moments
+ *   of their own (`logged`), and replace the planned moments of their kind
+ *   before the newest log. A kind nobody logged keeps its plan.
  * - **The shift ends with the cycle.** A log from before the 06:00 cut does not
  *   move today.
  *
@@ -152,9 +155,10 @@ export function shiftScheduleToLog(
   const unchanged = { schedule, shift: null }
   const from = cycleStart(now).getTime()
   const when = (l: LoggedMoment) => (l.end ?? l.at).getTime()
-  const latest = logs
+  const inCycle = logs
     .filter((l) => l.at.getTime() >= from && when(l) <= now.getTime())
-    .sort((a, b) => when(b) - when(a))[0]
+    .sort((a, b) => when(b) - when(a))
+  const latest = inCycle[0]
   if (!latest) return unchanged
 
   // Minutes into this cycle, so nothing here wraps: the 02:00 feed is late
@@ -167,12 +171,17 @@ export function shiftScheduleToLog(
     tummy: ['tummy', 'active'],
   }
 
-  let anchor: ScheduleSlot | null = null
-  for (const slot of schedule) {
-    if (!kinds[latest.kind].includes(slot.type)) continue
-    const distance = Math.abs(startRank - clockRank(slot.time))
-    if (!anchor || distance < Math.abs(startRank - clockRank(anchor.time))) anchor = slot
+  /** The planned moment of a log's kind nearest to `rank`. */
+  const nearest = (kind: LoggedMoment['kind'], rank: number) => {
+    let best: ScheduleSlot | null = null
+    for (const slot of schedule) {
+      if (!kinds[kind].includes(slot.type)) continue
+      const distance = Math.abs(rank - clockRank(slot.time))
+      if (!best || distance < Math.abs(rank - clockRank(best.time))) best = slot
+    }
+    return best
   }
+  const anchor = nearest(latest.kind, startRank)
   if (!anchor) return unchanged
   const anchorRank = clockRank(anchor.time)
 
@@ -189,10 +198,40 @@ export function shiftScheduleToLog(
     const gap = laterRanks.length ? Math.min(...laterRanks) - plannedEnd : 0
     delta = endRank - plannedEnd - (gap <= SLACK_MIN ? gap : 0)
   }
-  if (Math.abs(delta) < MIN_SHIFT_MIN && Math.abs(newStart - anchorRank) < MIN_SHIFT_MIN) {
-    return unchanged
+  // On plan: the day does not move, but what was logged before is still shown.
+  const onPlan = Math.abs(delta) < MIN_SHIFT_MIN && Math.abs(newStart - anchorRank) < MIN_SHIFT_MIN
+  if (onPlan) {
+    if (inCycle.length === 1) return unchanged
+    delta = 0
+    newStart = anchorRank
+    newMins = anchor.mins
   }
 
+  // The earlier logs of the cycle, as moments. Each borrows the words of the
+  // planned moment nearest to it; a feed has no length of its own, so it takes
+  // that moment's and ends at its stamp, like the newest one does.
+  const history: ScheduleSlot[] = []
+  const loggedKinds = new Set<LoggedMoment['kind']>()
+  for (const log of inCycle.slice(1)) {
+    if (!log.end) continue
+    const like = nearest(log.kind, rankOf(log.at))
+    if (!like) continue
+    const end = rankOf(log.end)
+    const start = end > rankOf(log.at) ? rankOf(log.at) : end - like.mins
+    if (start >= newStart) continue
+    loggedKinds.add(log.kind)
+    history.push({
+      ...like,
+      time: clockAt(DAY_ANCHOR_MIN + start),
+      mins: Math.max(1, Math.min(end, newStart) - start),
+      planned: like.time,
+      logged: true,
+    })
+  }
+  const replaced = (type: string) =>
+    [...loggedKinds].some((kind) => kinds[kind].includes(type))
+
+  const past: ScheduleSlot[] = [...history]
   const moved: ScheduleSlot[] = []
   for (const slot of schedule) {
     const rank = clockRank(slot.time)
@@ -202,21 +241,30 @@ export function shiftScheduleToLog(
         time: clockAt(DAY_ANCHOR_MIN + newStart),
         mins: newMins,
         planned: slot.time,
+        logged: true,
       })
     } else if (rank >= anchorRank) {
       moved.push({ ...slot, time: clockAt(minutesOfDay(slot.time) + delta), planned: slot.time })
     } else if (rank < newStart) {
-      // Before the log: history. One still running when the logged moment
-      // began ends there, so the two do not overlap.
-      moved.push(rank + slot.mins > newStart ? { ...slot, mins: newStart - rank } : slot)
+      // Before the log: history. A kind that was logged is told by its logs —
+      // the 12:30 feed that happened at 11:00 is the 11:00 entry, not a
+      // second feed at 12:30. A kind nobody logged keeps its planned moments,
+      // cut where the logged one began so the two do not overlap.
+      if (replaced(slot.type)) continue
+      past.push(rank + slot.mins > newStart ? { ...slot, mins: newStart - rank } : slot)
     }
     // else: planned to start after the matched moment's new start but before
     // its old one — overtaken, so it is not part of today any more.
   }
 
+  // History in the order it happened; the rest in the order it came in.
+  past.sort((a, b) => clockRank(a.time) - clockRank(b.time))
+
   return {
-    schedule: moved,
-    shift: { minutes: delta, kind: latest.kind, loggedAt: clockAt(DAY_ANCHOR_MIN + rankOf(latest.end ?? latest.at)) },
+    schedule: [...past, ...moved],
+    shift: onPlan
+      ? null
+      : { minutes: delta, kind: latest.kind, loggedAt: clockAt(DAY_ANCHOR_MIN + rankOf(latest.end ?? latest.at)) },
   }
 }
 

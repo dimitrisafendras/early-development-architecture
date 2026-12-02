@@ -1246,6 +1246,10 @@ function Timeline({
                         {slot.time}
                         <span className="opacity-70">{' – '}</span>
                         {slotEndTime(slot.time, slot.mins)}
+                        {/* What happened, as opposed to what was planned. */}
+                        {slot.logged && (
+                          <span data-logged className="opacity-70">{` · ${t.day.logged}`}</span>
+                        )}
                       </span>
                       {/* Named after what it opens, not after where it goes.
                           "Read more in the Wiki" was the same sentence under
