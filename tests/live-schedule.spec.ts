@@ -299,7 +299,9 @@ test('a logged moment says how much, or how long', async ({ page }) => {
   const notes = page.locator('[data-logged-note]')
   await expect(notes.filter({ hasText: 'Bottle · 120 ml' }).first()).toBeVisible()
   await expect(notes.filter({ hasText: 'Bottle · 110 ml' }).first()).toBeVisible()
-  await expect(notes.filter({ hasText: 'Bottle · 90 ml' }).first()).toBeVisible()
+  // With the time it was logged at: the range is the planned half hour, the
+  // stamp is the one thing somebody entered.
+  await expect(notes.filter({ hasText: '15:02 · Bottle · 90 ml' }).first()).toBeVisible()
   // A sleep has no amount; its length is what was logged.
   await expect(notes.filter({ hasText: '1h 20m' }).first()).toBeVisible()
 })
@@ -312,7 +314,7 @@ test('a feed logged on plan moves nothing, and is still marked as logged', async
   await hideOverlays(page)
 
   await expect(page.locator('#day-shift-note')).toHaveCount(0)
-  await expect(page.locator('[data-logged-note]').first()).toHaveText('Bottle · 120 ml')
+  await expect(page.locator('[data-logged-note]').first()).toHaveText('07:28 · Bottle · 120 ml')
   await expect(page.getByText('12:30').first()).toBeVisible()
 })
 

@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { ScheduleSlot } from '../data'
 import { useT } from '../i18n'
 import {
+  clockAt,
   cycleStart,
   formatDuration,
   occursOn,
@@ -55,6 +56,10 @@ export function useLiveSchedule(now: Date): { schedule: ScheduleSlot[]; shift: D
   // end. The note is what the timeline says under the moment: how much, or how
   // long. It is made here, where the words are, not in `schedule.ts`.
   const inCycle = (iso: string) => new Date(iso).getTime() >= cycle
+  const stamp = (iso: string) => {
+    const at = new Date(iso)
+    return clockAt(at.getHours() * 60 + at.getMinutes())
+  }
   const span = (start: string, end: string) =>
     formatDuration(
       Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60_000)),
@@ -69,6 +74,9 @@ export function useLiveSchedule(now: Date): { schedule: ScheduleSlot[]; shift: D
         f.fed_at,
         f.fed_at,
         [
+          // The stamp itself: the range above it is the planned half hour
+          // ending at the log, and only its end is something anyone entered.
+          stamp(f.fed_at),
           tf[f.method],
           f.amount_ml != null ? `${f.amount_ml} ${tf.mlShort}` : null,
           f.minutes != null ? `${f.minutes} ${tf.minShort}` : null,
