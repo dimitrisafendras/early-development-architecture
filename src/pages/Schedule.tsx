@@ -229,6 +229,32 @@ export default function Schedule() {
   }
 
   /**
+   * **The account replaced the programs: the editor follows.**
+   *
+   * The rows are a copy taken when the page opened. The child's programs can
+   * arrive after that (the first read of the account) or change under it (the
+   * other parent edited them), and rows left as they were would be written
+   * back over that change by the next keystroke. `scheduleRev` counts those
+   * replacements — see `scheduleSync`. An edit in progress is left alone: it
+   * is the newer of the two, and it is saved as such.
+   */
+  const scheduleRev = useAppStore((s) => s.scheduleRev)
+  const seenRev = useRef(scheduleRev)
+  useEffect(() => {
+    if (scheduleRev === seenRev.current) return
+    seenRev.current = scheduleRev
+    if (latest.current.edited) return
+    const list = useAppStore.getState().customSchedules
+    const band =
+      list.find((b) => b.id === latest.current.activeId) ?? scheduleForAge(list, months) ?? list[0]
+    if (band) load(band.slots.length ? band.slots : buildDefaultSchedule(t, band.fromMonths), band.id)
+    // No program left: back to the built-in day, which the effect below loads.
+    else setActiveId(null)
+    // Runs for a replacement only; the other values are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduleRev])
+
+  /**
    * While nothing is saved, the rows *are* the built-in day — so they have to
    * follow it when the child's age finally loads, or the editor sits on the day
    * for the wrong band until the page is reopened. Skipped the moment the

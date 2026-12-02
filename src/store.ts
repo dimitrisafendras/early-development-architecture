@@ -62,7 +62,27 @@ interface AppState {
    * day where their own child changed, not where the literature does.
    */
   customSchedules: AgeSchedule[]
+  /** An edit made on this device. Marks the list as not yet saved to the
+   *  child's account row — see `scheduleSync`. */
   setCustomSchedules: (list: AgeSchedule[]) => void
+  /**
+   * The child whose programs `customSchedules` holds, or `null` for programs
+   * made on this device that belong to no child yet (signed out, or from
+   * before programs were shared). With a child on file the account's row is
+   * the source and this list is its copy.
+   */
+  scheduleBabyId: string | null
+  /** The list has an edit the account does not have yet. */
+  scheduleDirty: boolean
+  /** Counts the times the account replaced the list. Not persisted; the
+   *  editor on `/schedule` reloads its rows when it changes. */
+  scheduleRev: number
+  /** The account's programs for a child replace the list. */
+  adoptSchedules: (babyId: string, list: AgeSchedule[]) => void
+  /** This device's programs become the child's, to be saved to the account. */
+  claimSchedules: (babyId: string) => void
+  /** The account has the list as it is now. */
+  markSchedulesSaved: () => void
   /** Desktop sidebar collapsed to an icon rail. Defaults to collapsed so the
    *  page gets the width; expanded state persists across sessions. */
   navCollapsed: boolean
@@ -185,7 +205,19 @@ export const useAppStore = create<AppState>()(
       cardOrder: [],
       setCardOrder: (cardOrder) => set({ cardOrder }),
       customSchedules: [],
-      setCustomSchedules: (list) => set({ customSchedules: sortSchedules(list) }),
+      setCustomSchedules: (list) => set({ customSchedules: sortSchedules(list), scheduleDirty: true }),
+      scheduleBabyId: null,
+      scheduleDirty: false,
+      scheduleRev: 0,
+      adoptSchedules: (scheduleBabyId, list) =>
+        set((state) => ({
+          customSchedules: sortSchedules(list),
+          scheduleBabyId,
+          scheduleDirty: false,
+          scheduleRev: state.scheduleRev + 1,
+        })),
+      claimSchedules: (scheduleBabyId) => set({ scheduleBabyId, scheduleDirty: true }),
+      markSchedulesSaved: () => set({ scheduleDirty: false }),
       navCollapsed: true,
       dayTool: null,
       setDayTool: (dayTool) => set({ dayTool }),
@@ -282,6 +314,8 @@ export const useAppStore = create<AppState>()(
         checklistHistory: state.checklistHistory,
         cardOrder: state.cardOrder,
         customSchedules: state.customSchedules,
+        scheduleBabyId: state.scheduleBabyId,
+        scheduleDirty: state.scheduleDirty,
         navCollapsed: state.navCollapsed,
         timelineLayout: state.timelineLayout,
         openSections: state.openSections,
