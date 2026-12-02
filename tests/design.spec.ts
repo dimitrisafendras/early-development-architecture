@@ -856,3 +856,34 @@ test('opening a picker does not move the row it sits in', async ({ page }) => {
   await expect(page.locator('[data-slot="popover-content"]')).toBeVisible()
   expect(await box(), 'the field row changed size when the picker opened').toEqual(before)
 })
+
+test('a tool page wears its activity hue, and gives it back on the way out', async ({ page }) => {
+  // `/feed` is the cyan a feed is on the Day timeline, `/sleep` the indigo,
+  // `/tracker` the lime. The attribute sits on <html> so a portalled picker is
+  // tinted too; every other page keeps the palette.
+  await seedStore(page, {})
+  const primary = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim())
+
+  await page.goto('')
+  await hideOverlays(page)
+  await expect(page.locator('html')).not.toHaveAttribute('data-tool', /.+/)
+  const palette = await primary()
+
+  const seen = new Set<string>([palette])
+  for (const [route, tool] of [
+    ['feed', 'feed'],
+    ['sleep', 'sleep'],
+    ['tracker', 'tummy'],
+  ] as const) {
+    await page.goto(route)
+    await expect(page.locator('html')).toHaveAttribute('data-tool', tool)
+    seen.add(await primary())
+  }
+  // Four different accents: the palette's, and one per tool.
+  expect(seen.size).toBe(4)
+
+  await page.goto('baby')
+  await expect(page.locator('html')).not.toHaveAttribute('data-tool', /.+/)
+  expect(await primary()).toBe(palette)
+})

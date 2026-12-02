@@ -36,7 +36,7 @@ import { Label } from '@/components/ui/label'
 import { NumberInput } from '@/components/ui/number-input'
 import { Calendar } from '@/components/ui/calendar'
 import { DatePicker } from '@/components/ui/date-picker'
-import { TimePicker, TimeColumns } from '@/components/ui/time-picker'
+import { TimePicker, TimeClock } from '@/components/ui/time-picker'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { ChoiceGroup } from '@/components/ChoiceGroup'
 import { LiveBadge, LiveDot } from '@/components/ui/live-badge'
@@ -584,9 +584,9 @@ export function ComponentsSection() {
               Time picker
             </p>
             <p className="mb-4 max-w-2xl text-sm text-muted-foreground">
-              Two scroll columns rather than the browser's own control. Minutes sit on a five-minute grid,
-              because that is the precision anyone reports a feed or a nap in — a value off the grid still
-              shows up in the list instead of being rounded away. Hour labels follow the locale's clock.
+              A clock dial, as on Android, rather than the browser's own control: one touch for the hour,
+              one for the minute, and a drag reaches any minute. Nothing is committed until OK. The dial
+              follows the locale's clock — two rings on a 24-hour clock, one ring and AM/PM on a 12-hour one.
             </p>
             <div className="flex flex-wrap items-start gap-6">
               <div className="w-56 space-y-4">
@@ -604,11 +604,11 @@ export function ComponentsSection() {
                 </div>
               </div>
               <div className="rounded-2xl border border-border p-3">
-                <TimeColumns value={bedtime} onValueChange={setBedtime} />
+                <TimeClock value={bedtime} onConfirm={setBedtime} />
               </div>
               <p className="min-w-56 flex-1 text-sm text-muted-foreground">
-                The columns are usable on their own when a form has room for them. Each is a listbox with one
-                tab stop; arrow keys move within a column, Home and End jump to its ends.
+                The dial is usable on its own when a form has room for it. It is one slider with one tab
+                stop: arrow keys step the hand, Enter moves from hours to minutes and then confirms.
               </p>
             </div>
           </Panel>

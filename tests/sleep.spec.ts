@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { hideOverlays, seedStore, todayAt } from './helpers'
+import { hideOverlays, pickHour, seedStore, todayAt } from './helpers'
 
 /**
  * The sleep log.
@@ -93,16 +93,13 @@ test('a wake time before the sleep began is refused, with a reason', async ({ pa
   await hideOverlays(page)
   await page.getByRole('button', { name: 'Edit' }).first().click()
 
-  await page.locator('[id^="s-end-"]').click()
-  // 02:00, well before the 13:00 start. The hour cells carry more than their
-  // number in the accessible name, so match the visible label.
-  await page
-    .locator('[data-slot="popover-content"] button')
-    .filter({ hasText: /^02$/ })
-    .first()
-    .click()
+  // The end is two fields now — its date and its time — and both are marked.
+  const endTime = page.locator('[id^="s-end-"][id$="-time"]')
+  await endTime.click()
+  // 02:00, well before the 13:00 start.
+  await pickHour(page, 2)
 
-  await expect(page.locator('[id^="s-end-"]')).toHaveAttribute('aria-invalid', 'true')
+  await expect(endTime).toHaveAttribute('aria-invalid', 'true')
   await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
   await expect(page.getByText(/must be after they fell asleep/i)).toBeVisible()
 })
@@ -130,8 +127,8 @@ test('a logged sleep can be corrected at both ends', async ({ page }) => {
   await page.getByRole('button', { name: 'Edit' }).first().click()
   // Both ends are editable together — correcting one without seeing the other is
   // how you end up with a nap that finishes before it starts.
-  await expect(page.locator('[id^="s-start-"]')).toBeVisible()
-  await expect(page.locator('[id^="s-end-"]')).toBeVisible()
+  await expect(page.locator('[id^="s-start-"]').first()).toBeVisible()
+  await expect(page.locator('[id^="s-end-"]').first()).toBeVisible()
 })
 
 test('sleep is scoped to the selected child', async ({ page }) => {

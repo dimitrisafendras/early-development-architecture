@@ -3,16 +3,24 @@ import { Clock } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { formatTimeKey, parseTimeKey, toTimeKey, usesTwelveHourClock } from '@/lib/dates'
+import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { controlSize, type ControlSizeProp } from '@/components/ui/control-size'
 
 /**
- * Two scroll columns — hours, then minutes — instead of the browser's own
- * time control, which no stylesheet can reach.
+ * A clock dial, the way Android's own time picker works — instead of the
+ * browser's time control, which no stylesheet can reach.
  *
- * Minutes are listed on a coarse grid (every five by default) because that is
- * the precision anyone actually reports a feed or a nap in. A value that sits
- * off the grid still appears in the list rather than being rounded away.
+ * It replaced two scroll columns. Those needed a scroll and a precise tap per
+ * part, on a five-minute grid; the dial takes one touch for the hour and one
+ * for the minute, and a drag reaches any minute.
+ *
+ * The readout on top is two buttons: tap one to choose which hand the dial
+ * moves. Releasing on an hour moves on to the minutes. Nothing is committed
+ * until OK — a slip of the thumb on the dial costs nothing.
+ *
+ * On a 24-hour clock the dial has two rings, as Android's does: 01–12 outside,
+ * 13–00 inside. On a 12-hour clock it has one ring and an AM/PM switch.
  */
 
 export interface TimeLabels {
@@ -20,6 +28,8 @@ export interface TimeLabels {
   minutes: string
   now: string
   pickTime: string
+  ok: string
+  cancel: string
 }
 
 const defaultLabels: TimeLabels = {
@@ -27,166 +37,275 @@ const defaultLabels: TimeLabels = {
   minutes: 'Minutes',
   now: 'Now',
   pickTime: 'Pick a time',
+  ok: 'OK',
+  cancel: 'Cancel',
 }
 
-export interface TimeColumnsProps {
-  /** Selected time as `HH:MM`. */
+/** The trigger every picker field shares, so a date and a time field side by
+ *  side are the same control. */
+export const pickerTriggerClass = cn(
+  'flex w-full items-center justify-between gap-2 border border-input bg-transparent px-2.5 text-left transition-colors',
+  'hover:border-ring/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+  'disabled:pointer-events-none disabled:bg-input/50 disabled:opacity-50',
+  'aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20',
+  'dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
+)
+
+export interface TimeClockProps {
+  /** Starting time as `HH:MM`; the dial opens on now without one. */
   value?: string | null
-  onValueChange?: (value: string) => void
-  /** Spacing of the minute list. */
-  minuteStep?: number
+  /** OK was pressed. */
+  onConfirm?: (value: string) => void
+  onCancel?: () => void
   locale?: string
   labels?: Partial<TimeLabels>
-  /** Hides the Now footer. */
+  /** Hides the Now shortcut. */
   hideQuickPick?: boolean
   className?: string
 }
 
-/** One scrollable column of options with a roving tab stop. */
-function Column({
-  label,
-  options,
-  value,
-  onSelect,
-  format,
-}: {
-  label: string
-  options: number[]
-  value: number
-  onSelect: (n: number) => void
-  format: (n: number) => string
-}) {
-  const listRef = React.useRef<HTMLDivElement>(null)
-  const moveFocus = React.useRef(false)
+// The dial is drawn in a 256-unit square and scaled by CSS, so pointer maths
+// and the SVG hand share one coordinate space.
+const DIAL = 256
+const CENTRE = DIAL / 2
+const OUTER = 100
+const INNER = 62
 
-  // Centre the selection without `scrollIntoView`, which would scroll the whole
-  // page while the popover portal is still waiting to be positioned.
-  React.useEffect(() => {
-    const list = listRef.current
-    const active = list?.querySelector<HTMLElement>('[data-selected="true"]')
-    if (!list || !active) return
-    list.scrollTop = active.offsetTop - list.clientHeight / 2 + active.clientHeight / 2
-    // Only on mount: later selections come from a click, which needs no scroll.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+const pad = (n: number) => String(n).padStart(2, '0')
 
-  React.useEffect(() => {
-    if (!moveFocus.current) return
-    moveFocus.current = false
-    listRef.current
-      ?.querySelector<HTMLButtonElement>(`[data-value="${value}"]`)
-      ?.focus({ preventScroll: true })
-  }, [value])
-
-  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    const index = options.indexOf(value)
-    let next = index
-    if (e.key === 'ArrowDown') next = Math.min(options.length - 1, index + 1)
-    else if (e.key === 'ArrowUp') next = Math.max(0, index - 1)
-    else if (e.key === 'Home') next = 0
-    else if (e.key === 'End') next = options.length - 1
-    else return
-    e.preventDefault()
-    moveFocus.current = true
-    onSelect(options[next])
-  }
-
-  return (
-    <div className="flex w-20 shrink-0 flex-col">
-      <p className="mb-1.5 px-1 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
-        {label}
-      </p>
-      <div
-        ref={listRef}
-        role="listbox"
-        aria-label={label}
-        onKeyDown={onKeyDown}
-        className="h-40 overflow-y-auto overscroll-contain rounded-lg border border-border p-1 sm:h-52"
-      >
-        {options.map((n) => {
-          const selected = n === value
-          return (
-            <button
-              key={n}
-              type="button"
-              role="option"
-              aria-selected={selected}
-              data-value={n}
-              data-selected={selected}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => onSelect(n)}
-              className={cn(
-                'w-full rounded-md px-3 py-1.5 text-sm tabular-nums transition-colors',
-                'hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-                selected && 'bg-primary font-semibold text-primary-foreground hover:bg-primary hover:text-primary-foreground',
-              )}
-            >
-              {format(n)}
-            </button>
-          )
-        })}
-      </div>
-    </div>
-  )
+function onRing(index: number, of: number, radius: number) {
+  const angle = (index / of) * Math.PI * 2
+  return { x: CENTRE + radius * Math.sin(angle), y: CENTRE - radius * Math.cos(angle) }
 }
 
-function TimeColumns({
+function TimeClock({
   value,
-  onValueChange,
-  minuteStep = 5,
+  onConfirm,
+  onCancel,
   locale,
   labels: labelOverrides,
   hideQuickPick,
   className,
-}: TimeColumnsProps) {
+}: TimeClockProps) {
   const labels = { ...defaultLabels, ...labelOverrides }
-  const [hour, minute] = parseTimeKey(value) ?? parseTimeKey(nowTime()) ?? [0, 0]
+  const twelve = usesTwelveHourClock(locale)
+  const [[hour, minute], setTime] = React.useState<[number, number]>(
+    () => parseTimeKey(value) ?? parseTimeKey(nowTime()) ?? [0, 0],
+  )
+  const [mode, setMode] = React.useState<'hours' | 'minutes'>('hours')
+  const dialRef = React.useRef<HTMLDivElement>(null)
+  const dragging = React.useRef(false)
 
-  const hourLabel = React.useMemo(() => {
-    if (!usesTwelveHourClock(locale)) return (h: number) => String(h).padStart(2, '0')
-    const format = new Intl.DateTimeFormat(locale, { hour: 'numeric' })
-    return (h: number) => format.format(new Date(2000, 0, 1, h))
+  const periods = React.useMemo(() => {
+    const format = new Intl.DateTimeFormat(locale, { hour: 'numeric', hour12: true })
+    const name = (h: number) =>
+      format.formatToParts(new Date(2000, 0, 1, h)).find((p) => p.type === 'dayPeriod')?.value ??
+      (h < 12 ? 'AM' : 'PM')
+    return [name(1), name(13)] as const
   }, [locale])
 
-  const minutes = React.useMemo(() => {
-    const grid = []
-    for (let m = 0; m < 60; m += minuteStep) grid.push(m)
-    // Keep an off-grid selection visible instead of silently rounding it.
-    if (!grid.includes(minute)) grid.push(minute)
-    return grid.sort((a, b) => a - b)
-  }, [minuteStep, minute])
+  const pm = hour >= 12
 
-  const hours = React.useMemo(() => Array.from({ length: 24 }, (_, h) => h), [])
+  /** Every number on the dial, with where it sits and what it selects. */
+  const marks = React.useMemo(() => {
+    const out: { key: string; value: number; label: string; x: number; y: number; inner: boolean }[] = []
+    for (let i = 0; i < 12; i++) {
+      if (mode === 'minutes') {
+        out.push({ key: `m${i}`, value: i * 5, label: pad(i * 5), ...onRing(i, 12, OUTER), inner: false })
+      } else if (twelve) {
+        out.push({
+          key: `h${i}`,
+          value: (pm ? 12 : 0) + i,
+          label: String(i || 12),
+          ...onRing(i, 12, OUTER),
+          inner: false,
+        })
+      } else {
+        out.push({ key: `o${i}`, value: i || 12, label: pad(i || 12), ...onRing(i, 12, OUTER), inner: false })
+        out.push({
+          key: `i${i}`,
+          value: i ? i + 12 : 0,
+          label: pad(i ? i + 12 : 0),
+          ...onRing(i, 12, INNER),
+          inner: true,
+        })
+      }
+    }
+    return out
+  }, [mode, twelve, pm])
+
+  const selected = mode === 'hours' ? hour : minute
+  const hand =
+    mode === 'minutes'
+      ? onRing(minute, 60, OUTER)
+      : onRing(hour % 12, 12, !twelve && (hour === 0 || hour > 12) ? INNER : OUTER)
+  /** A minute between two numbers has no label under the knob to light up. */
+  const onMark = marks.some((m) => m.value === selected)
+
+  function pick(e: React.PointerEvent, release: boolean) {
+    const dial = dialRef.current
+    if (!dial) return
+    const rect = dial.getBoundingClientRect()
+    const scale = rect.width / DIAL
+    const x = (e.clientX - rect.left) / scale - CENTRE
+    const y = (e.clientY - rect.top) / scale - CENTRE
+    let angle = Math.atan2(x, -y)
+    if (angle < 0) angle += Math.PI * 2
+
+    if (mode === 'minutes') {
+      setTime([hour, Math.round(angle / (Math.PI / 30)) % 60])
+      return
+    }
+    const i = Math.round(angle / (Math.PI / 6)) % 12
+    let next: number
+    if (twelve) next = (pm ? 12 : 0) + i
+    else if (Math.hypot(x, y) < (OUTER + INNER) / 2) next = i ? i + 12 : 0
+    else next = i || 12
+    setTime([next, minute])
+    // Android's behaviour: letting go of an hour is the cue for the minutes.
+    if (release) setMode('minutes')
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    const step =
+      e.key === 'ArrowUp' || e.key === 'ArrowRight'
+        ? 1
+        : e.key === 'ArrowDown' || e.key === 'ArrowLeft'
+          ? -1
+          : 0
+    if (step) {
+      e.preventDefault()
+      setTime(mode === 'hours' ? [(hour + step + 24) % 24, minute] : [hour, (minute + step + 60) % 60])
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (mode === 'hours') setMode('minutes')
+      else onConfirm?.(toTimeKey(hour, minute))
+    }
+  }
+
+  const readout = (active: boolean) =>
+    cn(
+      'rounded-xl px-3 py-1.5 font-heading text-4xl font-semibold tabular-nums transition-colors',
+      'focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+      active ? 'bg-primary/15 text-primary' : 'bg-muted text-foreground hover:bg-accent',
+    )
 
   return (
-    <div data-slot="time-columns" className={cn('flex w-fit flex-col', className)}>
-      <div className="flex gap-2">
-        <Column
-          label={labels.hours}
-          options={hours}
-          value={hour}
-          onSelect={(h) => onValueChange?.(toTimeKey(h, minute))}
-          format={hourLabel}
-        />
-        <Column
-          label={labels.minutes}
-          options={minutes}
-          value={minute}
-          onSelect={(m) => onValueChange?.(toTimeKey(hour, m))}
-          format={(m) => String(m).padStart(2, '0')}
-        />
+    <div data-slot="time-clock" className={cn('flex w-64 max-w-full flex-col gap-3', className)}>
+      <div className="flex items-center justify-center gap-1">
+        <button
+          type="button"
+          aria-label={labels.hours}
+          aria-pressed={mode === 'hours'}
+          onClick={() => setMode('hours')}
+          className={readout(mode === 'hours')}
+        >
+          {twelve ? pad(hour % 12 || 12) : pad(hour)}
+        </button>
+        <span aria-hidden className="font-heading text-3xl font-semibold text-muted-foreground">
+          :
+        </span>
+        <button
+          type="button"
+          aria-label={labels.minutes}
+          aria-pressed={mode === 'minutes'}
+          onClick={() => setMode('minutes')}
+          className={readout(mode === 'minutes')}
+        >
+          {pad(minute)}
+        </button>
+        {twelve && (
+          <div className="ml-2 flex flex-col overflow-hidden rounded-lg border border-border text-xs font-semibold">
+            {periods.map((name, i) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={pm === (i === 1)}
+                onClick={() => setTime([(hour % 12) + (i === 1 ? 12 : 0), minute])}
+                className={cn(
+                  'px-2 py-1.5 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+                  pm === (i === 1) ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-accent',
+                )}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      {!hideQuickPick && (
-        <div className="mt-2.5 flex justify-center border-t border-border pt-2.5">
-          <button
+
+      <div
+        ref={dialRef}
+        role="slider"
+        tabIndex={0}
+        aria-label={mode === 'hours' ? labels.hours : labels.minutes}
+        aria-valuemin={0}
+        aria-valuemax={mode === 'hours' ? 23 : 59}
+        aria-valuenow={selected}
+        aria-valuetext={formatTimeKey(toTimeKey(hour, minute), locale)}
+        data-mode={mode}
+        onKeyDown={onKeyDown}
+        onPointerDown={(e) => {
+          dragging.current = true
+          e.currentTarget.setPointerCapture(e.pointerId)
+          pick(e, false)
+        }}
+        onPointerMove={(e) => {
+          if (dragging.current) pick(e, false)
+        }}
+        onPointerUp={(e) => {
+          if (!dragging.current) return
+          dragging.current = false
+          pick(e, true)
+        }}
+        onPointerCancel={() => {
+          dragging.current = false
+        }}
+        // `touch-none`: a drag round the dial must not scroll the page under it.
+        className="relative aspect-square w-full cursor-pointer touch-none rounded-full bg-muted select-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <svg aria-hidden viewBox={`0 0 ${DIAL} ${DIAL}`} className="absolute inset-0 size-full text-primary">
+          <line x1={CENTRE} y1={CENTRE} x2={hand.x} y2={hand.y} stroke="currentColor" strokeWidth={2} />
+          <circle cx={CENTRE} cy={CENTRE} r={4} fill="currentColor" />
+          <circle cx={hand.x} cy={hand.y} r={18} fill="currentColor" />
+          {!onMark && <circle cx={hand.x} cy={hand.y} r={2.5} className="fill-primary-foreground" />}
+        </svg>
+        {marks.map((m) => (
+          <span
+            key={m.key}
+            aria-hidden
+            data-clock-value={m.value}
+            style={{ left: `${(m.x / DIAL) * 100}%`, top: `${(m.y / DIAL) * 100}%` }}
+            className={cn(
+              'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 tabular-nums',
+              m.inner ? 'text-xs text-muted-foreground' : 'text-sm',
+              m.value === selected && 'font-semibold text-primary-foreground',
+            )}
+          >
+            {m.label}
+          </span>
+        ))}
+      </div>
+
+      <div className="flex items-center gap-1">
+        {!hideQuickPick && (
+          <Button
             type="button"
-            onClick={() => onValueChange?.(nowTime())}
-            className="rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            variant="ghost"
+            size="md"
+            className="text-muted-foreground"
+            onClick={() => setTime(parseTimeKey(nowTime()) ?? [hour, minute])}
           >
             {labels.now}
-          </button>
-        </div>
-      )}
+          </Button>
+        )}
+        <Button type="button" variant="ghost" size="md" className="ml-auto" onClick={onCancel}>
+          {labels.cancel}
+        </Button>
+        <Button type="button" size="md" onClick={() => onConfirm?.(toTimeKey(hour, minute))}>
+          {labels.ok}
+        </Button>
+      </div>
     </div>
   )
 }
@@ -196,7 +315,8 @@ function nowTime(): string {
   return toTimeKey(now.getHours(), now.getMinutes())
 }
 
-export interface TimePickerProps extends Omit<TimeColumnsProps, 'className'> {
+export interface TimePickerProps extends Omit<TimeClockProps, 'className' | 'onConfirm' | 'onCancel'> {
+  onValueChange?: (value: string) => void
   placeholder?: string
   /** One of the shared control sizes — see `control-size.ts`. */
   size?: ControlSizeProp
@@ -210,7 +330,6 @@ export interface TimePickerProps extends Omit<TimeColumnsProps, 'className'> {
 function TimePicker({
   value,
   onValueChange,
-  minuteStep,
   locale,
   labels: labelOverrides,
   hideQuickPick,
@@ -233,17 +352,7 @@ function TimePicker({
         disabled={disabled}
         aria-invalid={invalid || undefined}
         data-slot="time-picker-trigger"
-        className={cn(
-          'flex w-full items-center justify-between gap-2 border border-input bg-transparent px-2.5 text-left transition-colors',
-          'hover:border-ring/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-          'disabled:pointer-events-none disabled:bg-input/50 disabled:opacity-50',
-          'aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20',
-          'dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
-          s.height,
-          s.radius,
-          s.text,
-          className,
-        )}
+        className={cn(pickerTriggerClass, s.height, s.radius, s.text, className)}
       >
         <span className={cn('truncate tabular-nums', !value && 'text-muted-foreground')}>
           {value ? formatTimeKey(value, locale) : (placeholder ?? labels.pickTime)}
@@ -251,10 +360,13 @@ function TimePicker({
         <Clock className="size-4 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-3">
-        <TimeColumns
+        <TimeClock
           value={value}
-          onValueChange={onValueChange}
-          minuteStep={minuteStep}
+          onConfirm={(next) => {
+            onValueChange?.(next)
+            setOpen(false)
+          }}
+          onCancel={() => setOpen(false)}
           locale={locale}
           labels={labelOverrides}
           hideQuickPick={hideQuickPick}
@@ -265,4 +377,4 @@ function TimePicker({
   )
 }
 
-export { TimeColumns, TimePicker }
+export { TimeClock, TimePicker }

@@ -1,26 +1,38 @@
 import * as React from 'react'
-import { CalendarClock } from 'lucide-react'
+import { CalendarDays, Clock } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import {
-  formatDateTimeKey,
+  formatDateKey,
+  formatTimeKey,
   joinDateTimeKey,
   nowDateTimeKey,
   shiftDateTimeKey,
   splitDateTimeKey,
+  toDateKey,
 } from '@/lib/dates'
 import { Calendar, type CalendarLabels } from '@/components/ui/calendar'
-import { TimeColumns, type TimeLabels } from '@/components/ui/time-picker'
+import { TimeClock, pickerTriggerClass, type TimeLabels } from '@/components/ui/time-picker'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { controlSize, type ControlSizeProp } from '@/components/ui/control-size'
 
 /**
- * One field for a moment in time, replacing `<input type="datetime-local">`.
+ * A moment in time as two fields side by side — the date, then the time —
+ * replacing `<input type="datetime-local">`.
  *
- * The offsets come first because they answer the question almost every entry
- * asks — this happened now, or a little while ago — without touching the
- * calendar or the columns at all. Those stay below for the entry you are
- * writing up hours later.
+ * It used to be one field whose popover held a calendar *and* two scroll
+ * columns. Changing only the time meant opening all of it and aiming at a
+ * column; on a phone the popover was taller than the screen. Now each field
+ * opens the one thing it edits: the date opens the calendar, the time opens
+ * the clock dial.
+ *
+ * The offsets sit above the dial because they answer the question almost every
+ * entry asks — this happened now, or a little while ago — without touching the
+ * dial at all. They set the date too: "15 minutes ago" just after midnight is
+ * yesterday.
+ *
+ * `id` lands on the date field, so a `<label for>` focuses the first of the
+ * pair; the time field is `${id}-time`.
  *
  * Values are `YYYY-MM-DDTHH:MM`, the shape the native input produced, so the
  * surrounding form keeps working unchanged.
@@ -46,7 +58,6 @@ export interface DateTimePickerProps {
   /** Latest selectable day as a `YYYY-MM-DD` key. */
   maxDate?: string
   minDate?: string
-  minuteStep?: number
   locale?: string
   labels?: Partial<DateTimeLabels>
   placeholder?: string
@@ -64,7 +75,6 @@ function DateTimePicker({
   onValueChange,
   maxDate,
   minDate,
-  minuteStep,
   locale,
   labels: labelOverrides,
   placeholder,
@@ -75,10 +85,12 @@ function DateTimePicker({
   invalid,
   className,
 }: DateTimePickerProps) {
-  const [open, setOpen] = React.useState(false)
+  const [dateOpen, setDateOpen] = React.useState(false)
+  const [timeOpen, setTimeOpen] = React.useState(false)
   const s = controlSize(size)
   const labels = { ...defaultLabels, ...labelOverrides }
   const parts = splitDateTimeKey(value)
+  const trigger = cn(pickerTriggerClass, s.height, s.radius, s.text)
 
   /** Offsets are measured from now, not from the current value. */
   const offsets: { label: string; minutes: number }[] = [
@@ -91,77 +103,94 @@ function DateTimePicker({
   function commitOffset(minutes: number) {
     const from = nowDateTimeKey()
     onValueChange?.(minutes === 0 ? from : shiftDateTimeKey(from, minutes))
-    setOpen(false)
+    setTimeOpen(false)
   }
 
+  const dateText = !parts
+    ? null
+    : labels.today && parts.date === toDateKey(new Date())
+      ? labels.today
+      : formatDateKey(parts.date, locale, { day: 'numeric', month: 'short' })
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        id={id}
-        disabled={disabled}
-        aria-invalid={invalid || undefined}
-        data-slot="date-time-picker-trigger"
-        className={cn(
-          'flex w-full items-center justify-between gap-2 border border-input bg-transparent px-2.5 text-left transition-colors',
-          'hover:border-ring/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-          'disabled:pointer-events-none disabled:bg-input/50 disabled:opacity-50',
-          'aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20',
-          'dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
-          s.height,
-          s.radius,
-          s.text,
-          className,
-        )}
-      >
-        <span className={cn('truncate tabular-nums', !parts && 'text-muted-foreground')}>
-          {parts
-            ? formatDateTimeKey(value, locale, labels.today)
-            : (placeholder ?? labels.pickDateTime)}
-        </span>
-        <CalendarClock className="size-4 shrink-0 text-muted-foreground" />
-      </PopoverTrigger>
-
-      <PopoverContent align="start" className="w-auto max-w-[calc(100vw-1.5rem)] p-3">
-        <div className="flex flex-wrap gap-1.5">
-          {offsets.map((o) => (
-            <button
-              key={o.minutes}
-              type="button"
-              onClick={() => commitOffset(o.minutes)}
-              className="rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-start gap-4 border-t border-border pt-3">
-          {/* No Today / Yesterday here — the offsets above already cover it. */}
+    <div data-slot="date-time-picker" className={cn('flex w-full gap-1.5', className)}>
+      <Popover open={dateOpen} onOpenChange={setDateOpen}>
+        <PopoverTrigger
+          id={id}
+          disabled={disabled}
+          aria-invalid={invalid || undefined}
+          data-slot="date-time-picker-date"
+          className={cn(trigger, 'min-w-0 flex-1')}
+        >
+          <span className={cn('truncate tabular-nums', !parts && 'text-muted-foreground')}>
+            {dateText ?? placeholder ?? labels.pickDateTime}
+          </span>
+          <CalendarDays className="size-4 shrink-0 text-muted-foreground" />
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto p-3">
           <Calendar
-            hideQuickPicks
+            autoFocus
             value={parts?.date}
-            onValueChange={(date) =>
+            onValueChange={(date) => {
               onValueChange?.(joinDateTimeKey(date, parts?.time ?? nowDateTimeKey().split('T')[1]))
-            }
+              setDateOpen(false)
+            }}
             min={minDate}
             max={maxDate}
             locale={locale}
             labels={labelOverrides}
           />
-          <TimeColumns
+        </PopoverContent>
+      </Popover>
+
+      <Popover open={timeOpen} onOpenChange={setTimeOpen}>
+        <PopoverTrigger
+          id={id ? `${id}-time` : undefined}
+          disabled={disabled}
+          // The value is in the name too — a bare "Pick a time" would hide it
+          // from a screen reader, which reads the label instead of the text.
+          aria-label={[labels.pickTime ?? 'Pick a time', parts && formatTimeKey(parts.time, locale)]
+            .filter(Boolean)
+            .join(', ')}
+          aria-invalid={invalid || undefined}
+          data-slot="date-time-picker-time"
+          // Wide enough for "12:45 pm"; the date takes whatever is left.
+          className={cn(trigger, 'w-auto min-w-[6.25rem] shrink-0')}
+        >
+          <span className={cn('tabular-nums', !parts && 'text-muted-foreground')}>
+            {parts ? formatTimeKey(parts.time, locale) : '––:––'}
+          </span>
+          <Clock className="size-4 shrink-0 text-muted-foreground" />
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-auto p-3">
+          <div className="flex w-64 max-w-full flex-wrap gap-1.5 border-b border-border pb-3">
+            {offsets.map((o) => (
+              <button
+                key={o.minutes}
+                type="button"
+                onClick={() => commitOffset(o.minutes)}
+                className="rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          {/* No Now in the dial's footer — the offsets above already cover it. */}
+          <TimeClock
             hideQuickPick
             value={parts?.time}
-            onValueChange={(time) =>
+            onConfirm={(time) => {
               onValueChange?.(joinDateTimeKey(parts?.date ?? nowDateTimeKey().split('T')[0], time))
-            }
-            minuteStep={minuteStep}
+              setTimeOpen(false)
+            }}
+            onCancel={() => setTimeOpen(false)}
             locale={locale}
             labels={labelOverrides}
           />
-        </div>
-      </PopoverContent>
+        </PopoverContent>
+      </Popover>
       {name && <input type="hidden" name={name} value={value ?? ''} />}
-    </Popover>
+    </div>
   )
 }
 
