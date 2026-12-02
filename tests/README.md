@@ -218,6 +218,10 @@ day's total.
   fixtures exist precisely so nothing has to create an account to run.
 - **The hosted project.** Nothing in this suite ever touches it — see the gate
   on `signed-in.spec.ts`.
+- **The sync of the day programs** (`scheduleSync.ts`). It needs a session and a
+  baby, so the signed-out suite cannot reach it; it was checked once against a
+  mocked API (eight cases: the account wins, an unsaved edit wins, one child's
+  programs never reach another). A `signed-in.spec.ts` case for it is owed.
 - **Push notifications.** Permission and delivery are the browser's, and the
   app's own half is a stored flag already asserted through the settings panel.
 - **The service worker.** Its caching is what made a stale build run for a week;
