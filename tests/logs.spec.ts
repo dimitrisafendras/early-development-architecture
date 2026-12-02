@@ -56,8 +56,10 @@ test.describe('feed log', () => {
   test('the next feed counts from the last logged feed, not from the plan', async ({ page }) => {
     // The seeded feed is at 09:44. Every planned feed starts on a five-minute
     // mark, and so does the gap between them — so a due time ending in 4 or 9
-    // can only have come from the logged feed plus the plan's interval. The
-    // first version read the next planned slot, which a baby does not keep to.
+    // can only have come from the logged feed moving the day. The first
+    // version read the next planned slot, which a baby does not keep to.
+    // At noon, so the 09:44 feed is in today's cycle whenever the suite runs.
+    await page.clock.install({ time: new Date(new Date().setHours(12, 0, 0, 0)) })
     await page.goto('feed')
     await hideOverlays(page)
     const tile = page.locator('[data-slot="card"]', {

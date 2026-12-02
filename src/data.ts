@@ -441,6 +441,12 @@ export interface ScheduleSlot {
    * Set only by `shiftScheduleToLog`, like `planned`, and never stored.
    */
   logged?: boolean
+  /**
+   * What the log says about a `logged` moment — "15:02 · Bottle · 120 ml" for
+   * a feed (when, how, how much), "1h 40m" for a sleep or a session.
+   * Already in the reader's language; made by `useLiveSchedule`, never stored.
+   */
+  loggedNote?: string
 }
 
 /** Typical length per activity kind, used for a slot the caregiver has just

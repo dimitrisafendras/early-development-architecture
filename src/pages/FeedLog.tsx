@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import { useBabies } from '../lib/useBabies'
 import { useFeedLog, type FeedEntry } from '../lib/useFeedLog'
 import { useFieldLabels } from '../lib/useFieldLabels'
-import { bandIndex, feedIntervalMins, formatDuration, minutesOfDay, todayKey } from '../lib/schedule'
+import { bandIndex, formatDuration, nextFeedOf, todayKey } from '../lib/schedule'
 import { useSchedule } from '../lib/useSchedule'
 import { useLiveSchedule } from '../lib/useLiveSchedule'
 import { useNow } from '../lib/useNow'
@@ -48,58 +48,24 @@ export default function FeedLog() {
 
   // When the next feed is due.
   //
-  // Counted from the last feed that was *logged*, plus the gap the day program
-  // leaves between feeds — not from the program's clock times. A baby does not
-  // feed on the plan's clock: the first version of this tile read the next
-  // planned slot, and on a day whose feeds had landed at 05:10, 08:00 and 11:00
-  // it said the next one was at 16:00, five hours after the last. The program
-  // still decides *how often*; the log decides *from when*.
-  //
-  // With nothing logged there is no "from when", so the next planned slot
-  // stands in. Minutes-of-day, wrapping: after the day's last feed the next is
-  // tomorrow's first.
+  // Read from the live day (`useLiveSchedule`) through `nextFeedOf`, and from
+  // nowhere else: it is the feed the Day timeline shows next, at the time the
+  // timeline shows it. This tile has worked its own time out twice — first from
+  // the program's clock, which said 16:00 on a day whose feeds had landed at
+  // 05:10, 08:00 and 11:00; then as last feed plus the program's median gap,
+  // which disagreed with the timeline as soon as a sleep was logged after the
+  // feed. Two sums are two answers.
   const schedule = useSchedule()
   const now = useNow()
   const live = useLiveSchedule(now)
   const nextFeed = (() => {
-    // When the day is following a feed, the Day timeline has already placed
-    // the next one — read it from there, so the two screens name one time.
-    if (feed.lastFeed && live.shift?.kind === 'feed') {
-      const fed = new Date(feed.lastFeed.fed_at)
-      const fedMins = fed.getHours() * 60 + fed.getMinutes()
-      let gap: number | null = null
-      for (const slot of live.schedule) {
-        if (slot.type !== 'feed' && slot.type !== 'meal') continue
-        const g = (minutesOfDay(slot.time) - fedMins + 1440) % 1440
-        // The feed just logged ends at the log, so it is a day away, not next.
-        if (g > 0 && (gap == null || g < gap)) gap = g
-      }
-      if (gap != null) {
-        const due = new Date(fed.getTime() + gap * 60_000)
-        return {
-          time: fmtTime(due.toISOString(), locale),
-          wait: Math.max(0, Math.ceil((due.getTime() - now.getTime()) / 60_000)),
-        }
-      }
+    const next = nextFeedOf(live.schedule, schedule, now)
+    if (!next) return null
+    return {
+      time: next.time,
+      // Ceil, so the tile reaches "now" when the minute does, not a minute early.
+      wait: Math.max(0, Math.ceil((next.at.getTime() - now.getTime()) / 60_000)),
     }
-    const interval = feedIntervalMins(schedule)
-    if (feed.lastFeed && interval) {
-      const due = new Date(new Date(feed.lastFeed.fed_at).getTime() + interval * 60_000)
-      return {
-        time: fmtTime(due.toISOString(), locale),
-        // Ceil, so the tile reaches "now" when the minute does, not a minute early.
-        wait: Math.max(0, Math.ceil((due.getTime() - now.getTime()) / 60_000)),
-      }
-    }
-    const nowMins = now.getHours() * 60 + now.getMinutes()
-    let best: { time: string; wait: number } | null = null
-    for (const slot of schedule) {
-      if (slot.type !== 'feed' && slot.type !== 'meal') continue
-      // A slot starting this very minute is now, not a day away.
-      const wait = (minutesOfDay(slot.time) - nowMins + 1440) % 1440
-      if (!best || wait < best.wait) best = { time: slot.time, wait }
-    }
-    return best
   })()
 
   const band = baby ? bandIndex(baby.months, feedingUppers) : null
@@ -160,7 +126,14 @@ export default function FeedLog() {
           <WidgetStatGrid>
             <StatTile icon={<Milk className="size-4" />} label={tf.totalToday} value={`${Math.round(feed.todayMl)}`} unit={tf.mlShort} />
             <StatTile icon={<Hash className="size-4" />} label={tf.countToday} value={`${feed.todayFeeds.length}`} />
-            <StatTile icon={<Clock className="size-4" />} label={tf.sinceLast} value={sinceText} />
+            {/* The clock time beside the count, as the next-feed tile has: "1h
+                44min" is how long, and "14:27" is what you check it against. */}
+            <StatTile
+              icon={<Clock className="size-4" />}
+              label={tf.sinceLast}
+              value={sinceText}
+              unit={feed.lastFeed ? `· ${fmtTime(feed.lastFeed.fed_at, locale)}` : undefined}
+            />
             {/* A countdown to the next feed. It took the place of the "Last
                 feed" clock time, which the tile beside it and the form's own
                 "Last feed" line both already say. Once the time has come it
