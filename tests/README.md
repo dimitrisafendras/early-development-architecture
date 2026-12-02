@@ -56,6 +56,11 @@ future date is refused; a tummy session takes **one** date for both timestamps,
 so start and stop cannot drift onto different days; a stop at or before the
 start is refused with a visible reason and a disabled Save.
 
+Two are about a missing value: "Log feed" with no amount opens a question
+(`MissingValuesDialog`) that starts on the last amount, saves on one press,
+and can be left with `Escape` or answered with "Log without it"; no field is
+marked invalid.
+
 Two more are about the shape of `/feed`: the form has one filled button
 ("Log feed", on a row of its own; no "Repeat last feed"), and on a phone the
 four tiles are short and the clock time in a tile is not cut. A third holds

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { DatePicker } from '@/components/ui/date-picker'
 import { NumberInput } from '@/components/ui/number-input'
+import { MissingValuesDialog } from '../components/MissingValuesDialog'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GrowthChart } from '../components/charts'
@@ -520,9 +521,18 @@ function AddMeasurementForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  async function submit(e: FormEvent) {
+  // "Save measurement" with nothing measured used to do nothing at all — no
+  // save and no word about why. It asks now: see `MissingValuesDialog`.
+  const [ask, setAsk] = useState(false)
+  const empty = weight === null && height === null && head === null
+
+  function submit(e: FormEvent) {
     e.preventDefault()
-    if (weight === null && height === null && head === null) return
+    if (empty) return setAsk(true)
+    void save()
+  }
+
+  async function save() {
     setBusy(true)
     setError('')
     try {
@@ -539,6 +549,7 @@ function AddMeasurementForm({
       setHeight(null)
       setHead(null)
       setNote('')
+      setAsk(false)
       await onSaved()
     } catch {
       setError(t.baby.error)
@@ -550,6 +561,33 @@ function AddMeasurementForm({
   return (
     <Card>
       <CardContent>
+        <MissingValuesDialog
+          open={ask}
+          onOpenChange={setAsk}
+          title={t.baby.askTitle}
+          description={t.baby.askHint}
+          confirmLabel={busy ? t.baby.saving : t.baby.save}
+          canConfirm={!empty}
+          onConfirm={() => void save()}
+          busy={busy}
+        >
+          {/* The same three values as the form, and the same state: what is
+              entered here is what the form holds. */}
+          <div className="flex flex-col gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="ask-weight">{t.baby.weightLabel}</Label>
+              <NumberInput id="ask-weight" value={weight} onValueChange={setWeight} floor={0} step={0.1} smallStep={0.01} indicatorMax={20} {...fields.stepper} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ask-height">{t.baby.heightLabel}</Label>
+              <NumberInput id="ask-height" value={height} onValueChange={setHeight} floor={0} step={0.5} smallStep={0.1} indicatorMin={40} indicatorMax={110} {...fields.stepper} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ask-head">{t.baby.headLabel}</Label>
+              <NumberInput id="ask-head" value={head} onValueChange={setHead} floor={0} step={0.5} smallStep={0.1} indicatorMin={30} indicatorMax={55} {...fields.stepper} />
+            </div>
+          </div>
+        </MissingValuesDialog>
         {/* No card title — the input tier's eyebrow already names the action. */}
         {/*  Four field columns, then the submit button.
             The button only joins the fields' row from `lg`, and takes an `auto`
