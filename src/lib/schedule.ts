@@ -38,6 +38,28 @@ export function formatDuration(mins: number, h: string, m: string): string {
 }
 
 /**
+ * How long the day leaves between one feed and the next, in minutes — the
+ * median gap between consecutive feed and meal slots round the clock, or
+ * `null` when the day has fewer than two.
+ *
+ * The median, not the mean: a day of 3.5-hour gaps with one 3-hour evening gap
+ * is a 3.5-hour day, and a toddler's long overnight gap must not stretch every
+ * daytime one. With an even count the lower of the two middle gaps wins, so a
+ * tie reminds a little early rather than a little late.
+ */
+export function feedIntervalMins(schedule: { time: string; type: string }[]): number | null {
+  const starts = schedule
+    .filter((s) => s.type === 'feed' || s.type === 'meal')
+    .map((s) => minutesOfDay(s.time))
+    .sort((a, b) => a - b)
+  if (starts.length < 2) return null
+  const gaps = starts
+    .map((start, i) => (starts[(i + 1) % starts.length] - start + DAY) % DAY)
+    .sort((a, b) => a - b)
+  return gaps[Math.floor((gaps.length - 1) / 2)]
+}
+
+/**
  * Where the day is cut, in minutes since midnight.
  *
  * A day schedule is a 24-hour cycle that starts at the morning wake, not at

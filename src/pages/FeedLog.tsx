@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import { useBabies } from '../lib/useBabies'
 import { useFeedLog, type FeedEntry } from '../lib/useFeedLog'
 import { useFieldLabels } from '../lib/useFieldLabels'
-import { bandIndex, formatDuration, minutesOfDay, todayKey } from '../lib/schedule'
+import { bandIndex, feedIntervalMins, formatDuration, minutesOfDay, todayKey } from '../lib/schedule'
 import { useSchedule } from '../lib/useSchedule'
 import { useNow } from '../lib/useNow'
 import { dateTimeKeyFromISO, formatDateKey, isoFromDateTimeKey, useDateLocale } from '../lib/dates'
@@ -45,14 +45,30 @@ export default function FeedLog() {
         ? `${Math.floor(feed.minsSinceLast / 60)}${tf.hourShort} ${feed.minsSinceLast % 60}${tf.minShort}`
         : `${feed.minsSinceLast} ${tf.minShort}`
 
-  // The next feed the day program plans, and how long until it. The program is
-  // the source — not "last feed plus an interval" — because it is the plan the
-  // caregiver wrote, and the Day dashboard counts down to the same slot.
-  // Minutes-of-day, wrapping: after the last feed of the day the next one is
+  // When the next feed is due.
+  //
+  // Counted from the last feed that was *logged*, plus the gap the day program
+  // leaves between feeds — not from the program's clock times. A baby does not
+  // feed on the plan's clock: the first version of this tile read the next
+  // planned slot, and on a day whose feeds had landed at 05:10, 08:00 and 11:00
+  // it said the next one was at 16:00, five hours after the last. The program
+  // still decides *how often*; the log decides *from when*.
+  //
+  // With nothing logged there is no "from when", so the next planned slot
+  // stands in. Minutes-of-day, wrapping: after the day's last feed the next is
   // tomorrow's first.
   const schedule = useSchedule()
   const now = useNow()
   const nextFeed = (() => {
+    const interval = feedIntervalMins(schedule)
+    if (feed.lastFeed && interval) {
+      const due = new Date(new Date(feed.lastFeed.fed_at).getTime() + interval * 60_000)
+      return {
+        time: fmtTime(due.toISOString(), locale),
+        // Ceil, so the tile reaches "now" when the minute does, not a minute early.
+        wait: Math.max(0, Math.ceil((due.getTime() - now.getTime()) / 60_000)),
+      }
+    }
     const nowMins = now.getHours() * 60 + now.getMinutes()
     let best: { time: string; wait: number } | null = null
     for (const slot of schedule) {
@@ -123,13 +139,20 @@ export default function FeedLog() {
             <StatTile icon={<Milk className="size-4" />} label={tf.totalToday} value={`${Math.round(feed.todayMl)}`} unit={tf.mlShort} />
             <StatTile icon={<Hash className="size-4" />} label={tf.countToday} value={`${feed.todayFeeds.length}`} />
             <StatTile icon={<Clock className="size-4" />} label={tf.sinceLast} value={sinceText} />
-            {/* A countdown to the next planned feed. It took the place of the
-                "Last feed" clock time, which the tile beside it and the form's
-                own "Last feed" line both already say. */}
+            {/* A countdown to the next feed. It took the place of the "Last
+                feed" clock time, which the tile beside it and the form's own
+                "Last feed" line both already say. Once the time has come it
+                says so, and keeps the time it was due beside it. */}
             <StatTile
               icon={<Timer className="size-4" />}
               label={tf.nextFeed}
-              value={nextFeed ? formatDuration(nextFeed.wait, tf.hourShort, tf.minShort) : tf.never}
+              value={
+                !nextFeed
+                  ? tf.never
+                  : nextFeed.wait === 0
+                    ? tf.nextFeedNow
+                    : formatDuration(nextFeed.wait, tf.hourShort, tf.minShort)
+              }
               unit={nextFeed ? `· ${nextFeed.time}` : undefined}
             />
           </WidgetStatGrid>
