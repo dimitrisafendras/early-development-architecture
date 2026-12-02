@@ -29,6 +29,29 @@ if (import.meta.env.DEV) {
   }
 }
 
+/**
+ * **On a phone the installed app opens on the feed log.** It is the page a
+ * caregiver opens the app for, many times a day. Only the launch is moved: the
+ * app as installed (`display-mode: standalone`, or the manifest's
+ * `?source=pwa`), on a screen below `lg`, at the root, once a session — so the
+ * Today tab still opens Today, and a browser tab or a desktop is not touched.
+ * Before the router mounts, so no frame of Today is drawn first.
+ */
+try {
+  const base = import.meta.env.BASE_URL
+  const params = new URLSearchParams(window.location.search)
+  const installed = window.matchMedia('(display-mode: standalone)').matches || params.get('source') === 'pwa'
+  const phone = window.matchMedia('(max-width: 1023px)').matches
+  const atRoot = window.location.pathname === base || window.location.pathname + '/' === base
+  if (installed && atRoot && !sessionStorage.getItem('eda-launched')) {
+    sessionStorage.setItem('eda-launched', '1')
+    if (phone) window.history.replaceState(null, '', `${base}feed`)
+    else if (params.has('source')) window.history.replaceState(null, '', base)
+  }
+} catch {
+  // No session storage (a private window): the app opens on Today, as before.
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     {/* Above the router on purpose: a render error anywhere — including in the

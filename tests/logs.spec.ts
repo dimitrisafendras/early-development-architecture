@@ -24,13 +24,21 @@ test.describe('feed log', () => {
     await hideOverlays(page)
     const log = page.getByRole('button', { name: 'Log feed' })
     await expect(log).toBeVisible()
-    await expect(page.getByRole('button', { name: /Repeat last|Copy last/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Copy last/ })).toHaveCount(0)
+    // The repeat is a secondary button under it, and it says what it logs:
+    // the method, then the amount.
+    const repeat = page.getByRole('button', { name: /^Repeat \S+ · 120 ml$/ })
+    await expect(repeat).toBeVisible()
+    await repeat.click()
+    await expect(page.locator('#feed-history').getByText('120 ml')).toHaveCount(2)
     const size = await log.evaluate((el) => {
-      const row = el.parentElement!
-      return { height: el.offsetHeight, alone: [...row.children].every((c) => c === el || (c as HTMLElement).offsetTop !== el.offsetTop) }
+      const row = el.parentElement!.parentElement!
+      return { height: el.offsetHeight, alone: [...row.children].every((c) => c === el.parentElement || (c as HTMLElement).offsetTop !== el.parentElement!.offsetTop) }
     })
     expect(size.alone).toBe(true)
     expect(size.height).toBeGreaterThanOrEqual(40)
+    const under = await repeat.evaluate((el, top) => el.getBoundingClientRect().top >= top, (await log.boundingBox())!.y + 40)
+    expect(under).toBe(true)
   })
 
   test('on a phone the glance is short and no clock time is cut', async ({ page, isMobile }) => {

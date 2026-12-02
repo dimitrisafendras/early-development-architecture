@@ -883,9 +883,6 @@ test('a tool page wears its activity hue, and gives it back on the way out', asy
   // `/tracker` the lime. The attribute sits on <html> so a portalled picker is
   // tinted too; every other page keeps the palette.
   //
-  // Reduced motion: the accent now eases between hues over 700 ms, and this
-  // test reads `--primary` the moment the attribute lands.
-  await page.emulateMedia({ reducedMotion: 'reduce' })
   await seedStore(page, {})
   const primary = () =>
     page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim())
@@ -946,35 +943,21 @@ test('the Today page wears the hue of the moment it is showing', async ({ page }
   await expect(html).not.toHaveAttribute('data-tool', /.+/)
 })
 
-test('the accent eases between hues instead of cutting', async ({ page }) => {
+test('the accent changes in one frame: no transition on a colour token', async ({ page }) => {
+  // The five accent roles had a 700 ms transition on `:root`. They are
+  // inherited, so every frame of it restyled the whole document and repainted
+  // the blurred aurora: a page change lagged and flickered on a phone.
   await seedStore(page, {})
   await page.goto('wiki')
   await hideOverlays(page)
-  // **Read on the transition's own clock, not the wall clock.** This used to
-  // wait 250 ms and read, then 900 ms and read again. On a loaded machine the
-  // first wait and its round trip to the page took longer than the 700 ms the
-  // change lasts, so "part-way" was read after the end. The transition is an
-  // animation the page can hold: stop it at its half-way point and read there.
-  const { from, mid, to, duration } = await page.evaluate(() => {
+  const { from, to, running } = await page.evaluate(() => {
     const root = document.documentElement
     const read = () => getComputedStyle(root).getPropertyValue('--primary').trim()
     const from = read()
     root.setAttribute('data-tool', 'sleep')
-    // `getAnimations` brings the style up to date, which is what starts it.
-    const transition = root
-      .getAnimations()
-      .find((a) => a instanceof CSSTransition && a.transitionProperty === '--primary')
-    if (!transition) return { from, mid: read(), to: read(), duration: 0 }
-    const duration = Number(transition.effect?.getComputedTiming().duration ?? 0)
-    transition.pause()
-    transition.currentTime = duration / 2
-    const mid = read()
-    transition.finish()
-    return { from, mid, to: read(), duration }
+    const running = root.getAnimations().filter((a) => a instanceof CSSTransition).length
+    return { from, to: read(), running }
   })
-  expect(duration, 'the accent has no transition').toBeGreaterThanOrEqual(300)
-  // Part-way there: neither the hue it left nor the one it is going to.
-  expect(mid).not.toBe(from)
-  expect(mid).not.toBe(to)
+  expect(running).toBe(0)
   expect(to).not.toBe(from)
 })

@@ -1637,7 +1637,7 @@ function FeedWidget() {
           on-track / above-range status line). */}
       <FeedProgress count={count} range={range} />
 
-      <AddFeedForm compact last={feed.lastFeed} onAdd={feed.add} />
+      <AddFeedForm compact last={feed.lastMeasured ?? feed.lastFeed} onAdd={feed.add} />
 
       <ActivityLink to="/feed" activity="feed" touch>
         {t.daily.openFeed}

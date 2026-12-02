@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Milk, NotebookPen, Plus } from 'lucide-react'
+import { Milk, NotebookPen, Plus, Repeat } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -29,8 +29,8 @@ export interface AddFeedInput {
  * One block: method pills, the amount stepper, the time picker, the optional
  * note behind a toggle, then `Log feed` on a row of its own — the one filled
  * button in the form. There was a strip above it that named the previous feed
- * with `Repeat last` and `Copy last`; it was removed on request, so the form
- * has one thing to press. The previous feed still sets the placeholder of the
+ * with `Repeat last` and `Copy last`; it was removed on request. The repeat is
+ * now a `secondary` button under `Log feed` that says what it logs. The previous feed still sets the placeholder of the
  * amount.
  *
  * **Below `sm` it is three rows and the button**, so the page fits a phone
@@ -67,6 +67,70 @@ export function AddFeedForm({
   const [note, setNote] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+
+  /**
+   * What the repeat button logs, in its own words: the method, then the
+   * number when the last feed had one — "Bottle · 120 ml", "Breast · 15 min",
+   * or "Solid" alone. The button states it, so one tap is never a blind tap.
+   */
+  const lastAmount = !last
+    ? null
+    : last.method !== 'breast' && last.amount_ml != null
+      ? `${last.amount_ml} ${tf.mlShort}`
+      : last.method === 'breast' && last.minutes != null
+        ? `${last.minutes} ${tf.minShort}`
+        : null
+  const lastWhat = !last ? null : lastAmount ? `${tf[last.method]} · ${lastAmount}` : tf[last.method]
+
+  // One tap: the last feed again, stamped now.
+  async function submitLast() {
+    if (!last) return
+    setBusy(true)
+    try {
+      await onAdd({
+        fed_at: new Date().toISOString(),
+        method: last.method,
+        amount_ml: last.method === 'breast' ? null : last.amount_ml,
+        minutes: last.method === 'breast' ? last.minutes : null,
+        note: null,
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /**
+   * The two buttons that end the form, one under the other. "Log feed" is
+   * the `cta` at `lg`; the repeat is `secondary` under it, one size down
+   * (`md`), so the eye lands on "Log feed" first and a small phone still shows
+   * both above the tab bar. It was beside "Log feed" for a day; there it had
+   * no room for the method and the amount together.
+   */
+  const actions = (wide: boolean) => (
+    <div className={cn('flex flex-col gap-2', wide && 'sm:w-64 sm:self-start')}>
+      <Button
+        type="submit"
+        variant="cta"
+        size="lg"
+        disabled={busy}
+        className="w-full"
+      >
+        <Milk className="mr-2 size-4" /> {tf.save}
+      </Button>
+      {lastWhat && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="md"
+          disabled={busy}
+          onClick={() => void submitLast()}
+          className="w-full min-w-0"
+        >
+          <Repeat className="mr-1.5 size-4" /> {tf.repeatLast.replace('{what}', lastWhat)}
+        </Button>
+      )}
+    </div>
+  )
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -176,9 +240,7 @@ export function AddFeedForm({
             quietest control in a card whose only job is to log a feed. It
             has its own row, the full width, the `lg` height and the `cta`
             fill. */}
-        <Button type="submit" variant="cta" size="lg" disabled={busy} className="w-full">
-          <Milk className="mr-2 size-4" /> {tf.save}
-        </Button>
+        {actions(false)}
       </form>
     )
   }
@@ -253,15 +315,7 @@ export function AddFeedForm({
       {/* On a row of its own, so it can be `lg` while the fields stay `md`:
           full width on a phone, wide enough from `sm` to stay the obvious
           thing to press — the same shape as the tracker's Start. */}
-      <Button
-        type="submit"
-        variant="cta"
-        size="lg"
-        disabled={busy}
-        className="w-full sm:w-auto sm:min-w-64 sm:self-start"
-      >
-        <Milk className="mr-2 size-4" /> {tf.save}
-      </Button>
+      {actions(true)}
     </form>
   )
 }

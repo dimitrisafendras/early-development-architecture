@@ -3,7 +3,7 @@
   "short_name": "Early Dev",
   "description": "An evidence-based visual infographic mapping early infant neurodevelopment, serve-and-return interaction, acoustic language scaffolding, tummy time, and daily caregiver routines.",
   "id": "/early-development-architecture/",
-  "start_url": "/early-development-architecture/",
+  "start_url": "/early-development-architecture/?source=pwa",
   "scope": "/early-development-architecture/",
   "display": "standalone",
   "orientation": "portrait-primary",

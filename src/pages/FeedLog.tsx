@@ -161,7 +161,7 @@ export default function FeedLog() {
                 one line and a hairline bar, not a titled block: it is the
                 reason to log, not the thing you came to do. */}
             {feedsRange && <FeedProgress count={feed.todayFeeds.length} range={feedsRange} />}
-            <AddFeedForm last={feed.lastFeed} onAdd={feed.add} />
+            <AddFeedForm last={feed.lastMeasured ?? feed.lastFeed} onAdd={feed.add} />
             {/* The card's single footnote — the age guide and its disclaimer,
                 which used to be two competing hint lines. */}
             {guideAmount && (
