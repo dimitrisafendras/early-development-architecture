@@ -1,3 +1,4 @@
+import { announceLogChange, useLogChanges } from './logSync'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isSupabaseEnabled } from './supabase'
 import { useSession } from './use-session'
@@ -127,6 +128,11 @@ export function useSleepLog(babyId: string | null, householdId: string | null) {
     void refresh().catch(() => {})
   }, [refresh])
 
+  // Other mounted copies of this hook changed the log — see `logSync.ts`.
+  const self = useRef({}).current
+  const reload = useCallback(() => void refresh().catch(() => {}), [refresh])
+  useLogChanges(self, reload)
+
   // **Two rates, because there are two things being kept honest.**
   //
   // "Time since last sleep" is a fact about hours ago and moves once a minute at
@@ -159,6 +165,7 @@ export function useSleepLog(babyId: string | null, householdId: string | null) {
         localStorage.setItem(RUNNING_START, startedAt)
       }
       await refresh().catch(() => {})
+      announceLogChange(self)
     },
     [running, signedIn, babyId, householdId, refresh],
   )
@@ -174,6 +181,7 @@ export function useSleepLog(babyId: string | null, householdId: string | null) {
         localStorage.removeItem(RUNNING_START)
       }
       await refresh().catch(() => {})
+      announceLogChange(self)
     },
     [running, signedIn, refresh],
   )
@@ -191,6 +199,7 @@ export function useSleepLog(babyId: string | null, householdId: string | null) {
         saveLocal([...loadLocal(), { id: crypto.randomUUID(), ...input, baby_id: babyId }])
       }
       await refresh().catch(() => {})
+      announceLogChange(self)
     },
     [signedIn, babyId, householdId, refresh],
   )
@@ -200,6 +209,7 @@ export function useSleepLog(babyId: string | null, householdId: string | null) {
       if (signedIn) await updateSleep(id, patch).catch(() => {})
       else saveLocal(loadLocal().map((s) => (s.id === id ? { ...s, ...patch } : s)))
       await refresh().catch(() => {})
+      announceLogChange(self)
     },
     [signedIn, refresh],
   )
@@ -209,6 +219,7 @@ export function useSleepLog(babyId: string | null, householdId: string | null) {
       if (signedIn) await deleteSleep(id).catch(() => {})
       else saveLocal(loadLocal().filter((s) => s.id !== id))
       await refresh().catch(() => {})
+      announceLogChange(self)
     },
     [signedIn, refresh],
   )

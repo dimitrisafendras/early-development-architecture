@@ -5,7 +5,7 @@ import { useT } from '../i18n'
 import { useNow } from '../lib/useNow'
 import { useBabies } from '../lib/useBabies'
 import { useHousehold } from '../lib/household'
-import { useSchedule } from '../lib/useSchedule'
+import { useLiveSchedule } from '../lib/useLiveSchedule'
 import { useTummyTracker } from '../lib/useTummyTracker'
 import { useFeedLog } from '../lib/useFeedLog'
 import { useDailyChecklist } from '../lib/useDailyChecklist'
@@ -49,7 +49,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const now = useNow(60_000)
   const { currentBaby, currentBabyId, babies, session } = useBabies()
   const { household, pending } = useHousehold()
-  const schedule = useSchedule()
+  // The day as it is running, so a reminder follows the feed that was logged
+  // rather than the one that was planned.
+  const { schedule } = useLiveSchedule(now)
   const tummy = useTummyTracker(currentBabyId, household?.id ?? null)
   const feed = useFeedLog(currentBabyId, household?.id ?? null)
   const checklist = useDailyChecklist()

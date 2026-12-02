@@ -11,6 +11,7 @@ import {
   LocateFixed,
   Pencil,
   Check,
+  History,
 } from 'lucide-react'
 import { PageFrame } from '../components/PageFrame'
 import { Eyebrow } from '../components/Eyebrow'
@@ -38,7 +39,8 @@ import {
   ageInMonths,
   bandIndex,
 } from '../lib/schedule'
-import { useSchedule } from '../lib/useSchedule'
+import { useLiveSchedule } from '../lib/useLiveSchedule'
+import type { DayShift } from '../lib/schedule'
 import { useNow } from '../lib/useNow'
 import { wikiPath, findTopic } from '../sections/registry'
 import { useBabies } from '../lib/useBabies'
@@ -54,7 +56,9 @@ import { useT, type Messages } from '../i18n'
 export default function Day() {
   const t = useT()
   const now = useNow()
-  const schedule = useSchedule()
+  // The day as it is running — the program, moved to the last feed or sleep
+  // that was logged. See `useLiveSchedule`.
+  const { schedule, shift } = useLiveSchedule(now)
   // The live current slot, shared with the timeline highlight and the "now"
   // banner. `selected` lets the caregiver preview any other slot's panel; null
   // means "follow the clock".
@@ -63,7 +67,11 @@ export default function Day() {
     now,
   )
   const [selected, setSelected] = useState<number | null>(null)
-  const activeIdx = selected ?? currentSlot
+  // A new log moves the day, and can drop a moment it overtook — so an index
+  // picked before it no longer names the same moment. Back to the clock.
+  const shiftKey = shift ? `${shift.loggedAt}/${shift.minutes}` : ''
+  useEffect(() => setSelected(null), [shiftKey])
+  const activeIdx = Math.min(selected ?? currentSlot, schedule.length - 1)
   const timelineLayout = useAppStore((s) => s.timelineLayout)
   // Selecting the live slot clears the override so the panel resumes following
   // the clock; any other slot is a sticky preview.
@@ -110,6 +118,7 @@ export default function Day() {
             <Timeline
               horizontal
               schedule={schedule}
+              shift={shift}
               currentSlot={currentSlot}
               activeIdx={activeIdx}
               now={now}
@@ -142,6 +151,7 @@ export default function Day() {
           <div className="min-h-0 lg:order-1">
             <Timeline
               schedule={schedule}
+              shift={shift}
               currentSlot={currentSlot}
               activeIdx={activeIdx}
               now={now}
@@ -560,6 +570,7 @@ function Scroller({
  */
 function Timeline({
   schedule,
+  shift,
   currentSlot,
   activeIdx,
   now,
@@ -567,6 +578,8 @@ function Timeline({
   horizontal = false,
 }: {
   schedule: ScheduleSlot[]
+  /** How the day differs from the program right now, if it does. */
+  shift: DayShift | null
   currentSlot: number
   activeIdx: number
   now: Date
@@ -690,6 +703,19 @@ function Timeline({
       }
     >
         <div className="flex min-h-0 flex-1 flex-col">
+        {/* Says the times below are not the program's, and why — otherwise a
+            feed shown at 14:30 that the editor lists at 16:00 reads as a bug. */}
+        {shift && (
+          <p id="day-shift-note" className="mb-3 flex items-start gap-1.5 text-xs text-muted-foreground">
+            <History aria-hidden className="mt-0.5 size-3.5 shrink-0 text-primary" />
+            <span>
+              {t.day.shiftNote
+                .replace('{time}', shift.loggedAt)
+                .replace('{amount}', formatDuration(Math.abs(shift.minutes), t.routineLive.hour, t.routineLive.minute))
+                .replace('{direction}', shift.minutes < 0 ? t.day.shiftEarlier : t.day.shiftLater)}
+            </span>
+          </p>
+        )}
         {/* `proximity`, never `mandatory`: steps settle onto the centre line
             when you let go — the carousel dial — but browsing the day freely,
             and the programmatic centring behind "jump to now", are both left

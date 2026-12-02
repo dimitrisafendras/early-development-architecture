@@ -420,6 +420,13 @@ export interface ScheduleSlot {
    * theirs, and re-deriving them from a key would overwrite what they typed.
    */
   moment?: MomentKey
+  /**
+   * The time the program gave this moment, when the live day moved it.
+   *
+   * Set only by `shiftScheduleToLog`, on the copy the dashboard reads. It is
+   * never stored: `/schedule` edits the plan itself and does not see it.
+   */
+  planned?: string
 }
 
 /** Typical length per activity kind, used for a slot the caregiver has just

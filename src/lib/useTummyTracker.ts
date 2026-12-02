@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { isSupabaseEnabled } from './supabase'
 import { useSession } from './use-session'
 import { todayKey } from './schedule'
+import { announceLogChange, useLogChanges } from './logSync'
 import {
   listSessionsSince,
   findOpenSession,
@@ -143,6 +144,15 @@ export function useTummyTracker(babyId: string | null, householdId: string | nul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn, babyId])
 
+  // Other mounted copies of this hook changed the log — see `logSync.ts`.
+  const self = useRef({}).current
+  const reload = useCallback(() => {
+    const stored = localStorage.getItem(ACTIVE_START)
+    setActiveStart(stored ? new Date(stored) : null)
+    void refreshSessions().catch(() => {})
+  }, [refreshSessions])
+  useLogChanges(self, reload)
+
   // Live elapsed clock while a session runs.
   useEffect(() => {
     if (!activeStart) return
@@ -154,11 +164,12 @@ export function useTummyTracker(babyId: string | null, householdId: string | nul
     const now = new Date()
     setActiveStart(now)
     localStorage.setItem(ACTIVE_START, now.toISOString())
+    announceLogChange(self)
     if (signedIn) {
       const row = await openSession(babyId, now.toISOString(), householdId).catch(() => null)
       if (row) localStorage.setItem(ACTIVE_REMOTE_ID, row.id)
     }
-  }, [signedIn, babyId, householdId])
+  }, [signedIn, babyId, householdId, self])
 
   const stop = useCallback(async () => {
     if (!activeStart) return
@@ -176,6 +187,7 @@ export function useTummyTracker(babyId: string | null, householdId: string | nul
       saveLocal(local)
     }
     await refreshSessions().catch(() => {})
+    announceLogChange(self)
   }, [activeStart, signedIn, babyId, refreshSessions])
 
   /**
@@ -200,6 +212,7 @@ export function useTummyTracker(babyId: string | null, householdId: string | nul
         saveLocal(local)
       }
       await refreshSessions().catch(() => {})
+      announceLogChange(self)
     },
     [signedIn, babyId, householdId, refreshSessions],
   )
@@ -212,6 +225,7 @@ export function useTummyTracker(babyId: string | null, householdId: string | nul
         saveLocal(loadLocal().map((s) => (s.id === id ? { ...s, ...patch } : s)))
       }
       await refreshSessions().catch(() => {})
+      announceLogChange(self)
     },
     [signedIn, refreshSessions],
   )
@@ -224,6 +238,7 @@ export function useTummyTracker(babyId: string | null, householdId: string | nul
         saveLocal(loadLocal().filter((s) => s.id !== id))
       }
       await refreshSessions().catch(() => {})
+      announceLogChange(self)
     },
     [signedIn, refreshSessions],
   )

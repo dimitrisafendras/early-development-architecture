@@ -1,3 +1,4 @@
+import { announceLogChange, useLogChanges } from './logSync'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isSupabaseEnabled } from './supabase'
 import { useSession } from './use-session'
@@ -101,6 +102,11 @@ export function useFeedLog(babyId: string | null, householdId: string | null) {
     void refresh().catch(() => {})
   }, [refresh])
 
+  // Other mounted copies of this hook changed the log — see `logSync.ts`.
+  const self = useRef({}).current
+  const reload = useCallback(() => void refresh().catch(() => {}), [refresh])
+  useLogChanges(self, reload)
+
   // Live "time since last feed".
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 30_000)
@@ -117,6 +123,7 @@ export function useFeedLog(babyId: string | null, householdId: string | null) {
         saveLocal(local)
       }
       await refresh().catch(() => {})
+      announceLogChange(self)
     },
     [signedIn, babyId, householdId, refresh],
   )
@@ -126,6 +133,7 @@ export function useFeedLog(babyId: string | null, householdId: string | null) {
       if (signedIn) await updateFeed(id, patch).catch(() => {})
       else saveLocal(loadLocal().map((f) => (f.id === id ? { ...f, ...patch } : f)))
       await refresh().catch(() => {})
+      announceLogChange(self)
     },
     [signedIn, refresh],
   )
@@ -135,6 +143,7 @@ export function useFeedLog(babyId: string | null, householdId: string | null) {
       if (signedIn) await deleteFeed(id).catch(() => {})
       else saveLocal(loadLocal().filter((f) => f.id !== id))
       await refresh().catch(() => {})
+      announceLogChange(self)
     },
     [signedIn, refresh],
   )
