@@ -26,34 +26,58 @@ export function useLiveSchedule(now: Date): { schedule: ScheduleSlot[]; shift: D
   const householdId = currentBaby?.household_id ?? null
   const feed = useFeedLog(babyId, householdId)
   const sleep = useSleepLog(babyId, householdId)
+  const tummy = useTummyTracker(babyId, householdId)
 
-  const lastFeedAt = feed.lastFeed?.fed_at ?? null
-  // A sleep counts from the moment it started, running or finished.
-  const lastSleepAt = sleep.running?.started_at ?? sleep.lastSleep?.started_at ?? null
+  // Each log as `start|end`, a string, so the memo below compares by value.
+  // A feed is over when it is logged; a running sleep or session has no end.
+  const fedAt = feed.lastFeed?.fed_at ?? null
+  const feedKey = fedAt ? `${fedAt}|${fedAt}` : null
+  const sleepKey = sleep.running
+    ? `${sleep.running.started_at}|`
+    : sleep.lastSleep
+      ? `${sleep.lastSleep.started_at}|${sleep.lastSleep.ended_at ?? ''}`
+      : null
+  const newestTummy = tummy.sessions.reduce<(typeof tummy.sessions)[number] | null>(
+    (best, s) => (best == null || s.started_at > best.started_at ? s : best),
+    null,
+  )
+  const tummyKey = tummy.activeStart
+    ? `${tummy.activeStart.toISOString()}|`
+    : newestTummy
+      ? `${newestTummy.started_at}|${newestTummy.ended_at}`
+      : null
+
   // The shift lasts for one day-cycle, so the result changes when the cycle
   // does — and at no other tick of the clock, apart from a log dated in the
   // future coming due.
-  const tummy = useTummyTracker(babyId, householdId)
-  const newestTummy = tummy.sessions.reduce<string | null>(
-    (best, s) => (best == null || s.started_at > best ? s.started_at : best),
-    null,
-  )
-  const lastTummyAt = tummy.activeStart?.toISOString() ?? newestTummy
-  const tummyDue = lastTummyAt != null && new Date(lastTummyAt).getTime() <= now.getTime()
   const cycle = cycleStart(now).getTime()
   const minute = Math.floor(now.getTime() / 60_000)
-  const feedDue = lastFeedAt != null && new Date(lastFeedAt).getTime() <= now.getTime()
-  const sleepDue = lastSleepAt != null && new Date(lastSleepAt).getTime() <= now.getTime()
+  const due = (key: string | null) => {
+    if (!key) return false
+    const [start, end] = key.split('|')
+    // Against the end of this minute: `now` only ticks now and then, so a log
+    // stamped a second ago is *ahead* of it, and waiting for the next tick
+    // left the day unmoved for up to a minute after the tap.
+    return new Date(end || start).getTime() <= (minute + 1) * 60_000
+  }
+  const feedDue = due(feedKey)
+  const sleepDue = due(sleepKey)
+  const tummyDue = due(tummyKey)
 
   return useMemo(() => {
     const logs: LoggedMoment[] = []
-    if (lastFeedAt && feedDue) logs.push({ kind: 'feed', at: new Date(lastFeedAt) })
-    if (lastSleepAt && sleepDue) logs.push({ kind: 'sleep', at: new Date(lastSleepAt) })
-    if (lastTummyAt && tummyDue) logs.push({ kind: 'tummy', at: new Date(lastTummyAt) })
+    const add = (kind: LoggedMoment['kind'], key: string | null, isDue: boolean) => {
+      if (!key || !isDue) return
+      const [start, end] = key.split('|')
+      logs.push({ kind, at: new Date(start), end: end ? new Date(end) : undefined })
+    }
+    add('feed', feedKey, feedDue)
+    add('sleep', sleepKey, sleepDue)
+    add('tummy', tummyKey, tummyDue)
     // The end of the current minute, so a log stamped a few seconds ago counts.
     return shiftScheduleToLog(plan, logs, new Date((minute + 1) * 60_000))
     // `minute` is read but deliberately not a dependency: within a cycle the
     // answer only moves when a log does. `cycle` carries the day boundary.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, lastFeedAt, lastSleepAt, lastTummyAt, feedDue, sleepDue, tummyDue, cycle])
+  }, [plan, feedKey, sleepKey, tummyKey, feedDue, sleepDue, tummyDue, cycle])
 }

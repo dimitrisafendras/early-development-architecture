@@ -59,10 +59,18 @@ export function feedIntervalMins(schedule: { time: string; type: string }[]): nu
   return gaps[Math.floor((gaps.length - 1) / 2)]
 }
 
-/** A feed or the start of a sleep, as the caregiver logged it. */
+/** Something the caregiver logged: a feed, a sleep or a tummy session. */
 export interface LoggedMoment {
   kind: 'feed' | 'sleep' | 'tummy'
+  /** When it started. A feed is stamped once, so this is that stamp. */
   at: Date
+  /**
+   * When it finished; absent while it is still running.
+   *
+   * A feed is finished the moment it is logged — you log it because you just
+   * did it — so a feed passes its own stamp here.
+   */
+  end?: Date
 }
 
 /** How the live day differs from the program. */
@@ -76,6 +84,8 @@ export interface DayShift {
 
 /** Under this the day is on plan; nobody feeds to the minute. */
 const MIN_SHIFT_MIN = 5
+/** A pause this short between two moments is slack, not a plan. */
+const SLACK_MIN = 15
 
 /** The most recent start of a day-cycle (see {@link DAY_ANCHOR_MIN}) at or before `now`. */
 export function cycleStart(now: Date): Date {
@@ -90,20 +100,28 @@ export function cycleStart(now: Date): Date {
  *
  * The newest log in the current day-cycle is matched to the planned moment of
  * its kind nearest in time — a feed at 11:00 is the 12:30 feed come early, not
- * the 09:00 one come late — and that moment and **everything after it in the
- * cycle** move by the difference. Durations do not change; the day slides.
+ * the 09:00 one come late — and the day is rebuilt around it. Durations of the
+ * moments still to come do not change; the day slides.
  *
- * Three decisions worth knowing:
+ * Decisions worth knowing:
  *
+ * - **A finished log finishes its moment.** A feed just logged is a feed that
+ *   is over, so the moment *after* it starts at the log and is "now" at once.
+ *   Starting the feed's own half hour at the log instead left the dashboard
+ *   announcing "Afternoon feed, 30 min left" to someone who had just fed. A
+ *   moment still running (a sleep or tummy session with no end) starts at the
+ *   log and stays "now".
+ * - **The matched moment shows what happened.** A finished sleep or session
+ *   takes its real start and length; a feed, which has no length of its own,
+ *   keeps the planned one and ends at the log.
  * - **Only the newest log counts, and it is measured against the plan, not
  *   against the previous shift.** Each log re-anchors the day from scratch, so
  *   two logs can never compound into an offset nobody entered.
- * - **A moment the day jumped over is dropped.** If the 12:30 feed happens at
- *   11:00, a moment planned to *start* between the two was overtaken; leaving
- *   it at its old time would make it "now" again after the feed it preceded.
  * - **The newest log is the single source of truth, however far it sits from
- *   the plan.** There is no upper limit on the shift: the caregiver said the
- *   last entry decides the day, so a feed four hours off still moves it.
+ *   the plan.** There is no upper limit on the shift.
+ * - **What the log overtook is gone, and what it interrupted is cut.** A moment
+ *   planned to start between the matched moment's new start and its old one is
+ *   dropped; one still running when the logged moment began ends there.
  * - **The shift ends with the cycle.** A log from before the 06:00 cut does not
  *   move today.
  *
@@ -116,47 +134,72 @@ export function shiftScheduleToLog(
 ): { schedule: ScheduleSlot[]; shift: DayShift | null } {
   const unchanged = { schedule, shift: null }
   const from = cycleStart(now).getTime()
+  const when = (l: LoggedMoment) => (l.end ?? l.at).getTime()
   const latest = logs
-    .filter((l) => l.at.getTime() >= from && l.at.getTime() <= now.getTime())
-    .sort((a, b) => b.at.getTime() - a.at.getTime())[0]
+    .filter((l) => l.at.getTime() >= from && when(l) <= now.getTime())
+    .sort((a, b) => when(b) - when(a))[0]
   if (!latest) return unchanged
 
-  const loggedMins = latest.at.getHours() * 60 + latest.at.getMinutes()
-  const loggedRank = (loggedMins - DAY_ANCHOR_MIN + DAY) % DAY
+  // Minutes into this cycle, so nothing here wraps: the 02:00 feed is late
+  // tonight, not twenty hours "before" this morning's.
+  const rankOf = (d: Date) => Math.floor((d.getTime() - from) / 60_000)
+  const startRank = rankOf(latest.at)
   const kinds: Record<LoggedMoment['kind'], string[]> = {
     feed: ['feed', 'meal'],
     sleep: ['sleep'],
     tummy: ['tummy', 'active'],
   }
-  const matches = (type: string) => kinds[latest.kind].includes(type)
 
-  // Measured in rank, i.e. inside this cycle: the 02:00 feed is late tonight,
-  // not twenty hours "before" this morning's.
-  let anchor: { rank: number; delta: number } | null = null
+  let anchor: ScheduleSlot | null = null
   for (const slot of schedule) {
-    if (!matches(slot.type)) continue
-    const rank = clockRank(slot.time)
-    const delta = loggedRank - rank
-    if (!anchor || Math.abs(delta) < Math.abs(anchor.delta)) anchor = { rank, delta }
+    if (!kinds[latest.kind].includes(slot.type)) continue
+    const distance = Math.abs(startRank - clockRank(slot.time))
+    if (!anchor || distance < Math.abs(startRank - clockRank(anchor.time))) anchor = slot
   }
-  if (!anchor || Math.abs(anchor.delta) < MIN_SHIFT_MIN) return unchanged
-  const { rank: anchorRank, delta } = anchor
+  if (!anchor) return unchanged
+  const anchorRank = clockRank(anchor.time)
+
+  // Where the matched moment now sits, and how far everything after it moves.
+  let newStart = startRank
+  let newMins = anchor.mins
+  let delta = startRank - anchorRank
+  if (latest.end) {
+    const endRank = rankOf(latest.end)
+    if (endRank > startRank) newMins = endRank - startRank
+    else newStart = endRank - anchor.mins
+    const plannedEnd = anchorRank + anchor.mins
+    const laterRanks = schedule.map((s) => clockRank(s.time)).filter((r) => r > anchorRank)
+    const gap = laterRanks.length ? Math.min(...laterRanks) - plannedEnd : 0
+    delta = endRank - plannedEnd - (gap <= SLACK_MIN ? gap : 0)
+  }
+  if (Math.abs(delta) < MIN_SHIFT_MIN && Math.abs(newStart - anchorRank) < MIN_SHIFT_MIN) {
+    return unchanged
+  }
 
   const moved: ScheduleSlot[] = []
   for (const slot of schedule) {
     const rank = clockRank(slot.time)
-    if (rank >= anchorRank) {
+    if (slot === anchor) {
+      moved.push({
+        ...slot,
+        time: clockAt(DAY_ANCHOR_MIN + newStart),
+        mins: newMins,
+        planned: slot.time,
+      })
+    } else if (rank >= anchorRank) {
       moved.push({ ...slot, time: clockAt(minutesOfDay(slot.time) + delta), planned: slot.time })
-    } else if (rank < anchorRank + delta) {
-      moved.push(slot)
+    } else if (rank < newStart) {
+      // Before the log: history. One still running when the logged moment
+      // began ends there, so the two do not overlap.
+      moved.push(rank + slot.mins > newStart ? { ...slot, mins: newStart - rank } : slot)
     }
-    // else: planned to start after the anchor's new time but before its old
-    // one — overtaken, so it is not part of today any more.
+    // else: planned to start after the matched moment's new start but before
+    // its old one — overtaken, so it is not part of today any more.
   }
 
   return {
     schedule: moved,
-    shift: { minutes: delta, kind: latest.kind, loggedAt: clockAt(loggedMins) },
+    shift: { minutes: delta, kind: latest.kind, loggedAt: clockAt(DAY_ANCHOR_MIN + rankOf(latest.end ?? latest.at)) },
   }
 }
 
