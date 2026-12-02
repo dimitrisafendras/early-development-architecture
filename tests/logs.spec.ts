@@ -16,6 +16,71 @@ test.describe('feed log', () => {
     ])
   })
 
+  test('the form has one filled button, and it logs the feed', async ({ page }) => {
+    // A strip above the form named the last feed and offered "Repeat last
+    // feed" as a second filled button; it was removed. "Log feed" has a row of
+    // its own at the `lg` height.
+    await page.goto('feed')
+    await hideOverlays(page)
+    const log = page.getByRole('button', { name: 'Log feed' })
+    await expect(log).toBeVisible()
+    await expect(page.getByRole('button', { name: /Repeat last|Copy last/ })).toHaveCount(0)
+    const size = await log.evaluate((el) => {
+      const row = el.parentElement!
+      return { height: el.offsetHeight, alone: [...row.children].every((c) => c === el || (c as HTMLElement).offsetTop !== el.offsetTop) }
+    })
+    expect(size.alone).toBe(true)
+    expect(size.height).toBeGreaterThanOrEqual(40)
+  })
+
+  test('on a phone the glance is short and no clock time is cut', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the phone layout')
+    await page.clock.install({ time: new Date(new Date().setHours(12, 0, 0, 0)) })
+    await page.goto('feed')
+    await hideOverlays(page)
+    const tile = page.locator('[data-slot="card"]', {
+      has: page.getByText('Since last feed', { exact: true }),
+    })
+    const time = tile.getByText('09:44')
+    await expect(time).toBeVisible()
+    const box = await tile.evaluate((el) => {
+      const card = el.getBoundingClientRect()
+      const grid = el.parentElement!.getBoundingClientRect()
+      const at = [...el.querySelectorAll('span')].find((s) => s.textContent?.trim().endsWith('09:44') && !s.querySelector('.truncate'))!
+      const r = at.getBoundingClientRect()
+      return { grid: grid.height, inside: r.right <= card.right && r.bottom <= card.bottom }
+    })
+    // Four full tiles were 264px above the form.
+    expect(box.grid).toBeLessThan(160)
+    expect(box.inside).toBe(true)
+  })
+
+  test('on a small phone the page ends at the button: no scroll to log a feed', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the phone layout')
+    // 360x640 is the smallest screen the page is held to. The tab bar is a
+    // fixed overlay, so "in view" means above it, not above the fold. No
+    // `hideOverlays` here: the tab bar is what is measured against.
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.goto('feed')
+    const log = page.getByRole('button', { name: 'Log feed' })
+    await expect(log).toBeVisible()
+    const bar = await page.locator('nav[aria-label="App"]').boundingBox()
+    const box = await log.boundingBox()
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    expect(box!.y + box!.height).toBeLessThan(bar!.y)
+    // The same on the two other logging pages, for the button that starts.
+    for (const [path, name] of [
+      ['sleep', 'Start sleep'],
+      ['tracker', /Start session/],
+    ] as const) {
+      await page.goto(path)
+      const start = page.getByRole('button', { name })
+      await expect(start).toBeVisible()
+      const b = await start.boundingBox()
+      expect(b!.y + b!.height, path).toBeLessThan(bar!.y)
+    }
+  })
+
   test('the editor offers a full date and time, not a bare clock', async ({ page }) => {
     await page.goto('feed')
     await hideOverlays(page)

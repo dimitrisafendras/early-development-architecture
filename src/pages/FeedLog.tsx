@@ -132,11 +132,11 @@ export default function FeedLog() {
               icon={<Clock className="size-4" />}
               label={tf.sinceLast}
               value={sinceText}
-              unit={feed.lastFeed ? `· ${fmtTime(feed.lastFeed.fed_at, locale)}` : undefined}
+              at={feed.lastFeed ? fmtTime(feed.lastFeed.fed_at, locale) : undefined}
             />
             {/* A countdown to the next feed. It took the place of the "Last
-                feed" clock time, which the tile beside it and the form's own
-                "Last feed" line both already say. Once the time has come it
+                feed" clock time, which the tile beside it already says. Once
+                the time has come it
                 says so, and keeps the time it was due beside it. */}
             <StatTile
               icon={<Timer className="size-4" />}
@@ -148,14 +148,14 @@ export default function FeedLog() {
                     ? tf.nextFeedNow
                     : formatDuration(nextFeed.wait, tf.hourShort, tf.minShort)
               }
-              unit={nextFeed ? `· ${nextFeed.time}` : undefined}
+              at={nextFeed?.time}
             />
           </WidgetStatGrid>
         </>
       }
       input={
         <Card>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3 sm:gap-4">
             {/* Progress against the day's expected range sits with the form it
                 frames, so only the quick tiles stand above the input — but as
                 one line and a hairline bar, not a titled block: it is the

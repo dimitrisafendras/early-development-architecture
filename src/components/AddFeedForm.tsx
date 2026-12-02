@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Milk, Copy, Plus, Repeat } from 'lucide-react'
+import { Milk, NotebookPen, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -7,17 +7,12 @@ import { NumberInput, type NumberInputProps } from '@/components/ui/number-input
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { cn } from '@/lib/utils'
 import { SegmentedGroup } from '@/components/ui/segmented-group'
-import { nowDateTimeKey, useDateLocale } from '../lib/dates'
+import { nowDateTimeKey } from '../lib/dates'
 import { useFieldLabels } from '../lib/useFieldLabels'
 import { useNow } from '../lib/useNow'
 import { todayKey } from '../lib/schedule'
 import type { FeedMethod } from '../lib/db'
 import { useT } from '../i18n'
-
-/** Uses the app's locale, not the browser's, so it agrees with the time field. */
-function fmtTime(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
-}
 
 export interface AddFeedInput {
   fed_at: string
@@ -31,45 +26,34 @@ export interface AddFeedInput {
  * Log-a-feed form, shared by the /feed page (full) and the /daily widget
  * (`compact`).
  *
- * Two blocks, never a pile of controls:
+ * One block: method pills, the amount stepper, the time picker, the optional
+ * note behind a toggle, then `Log feed` on a row of its own — the one filled
+ * button in the form. There was a strip above it that named the previous feed
+ * with `Repeat last` and `Copy last`; it was removed on request, so the form
+ * has one thing to press. The previous feed still sets the placeholder of the
+ * amount.
  *
- *   1. **the fast path** — a tinted strip naming the previous feed with
- *      `Repeat last` as the one filled primary in the form. Most feeds are the
- *      same as the last one, so the cheapest path owns the loudest button, and
- *      `Copy last` (which only prefills) sits beside it as quiet ghost text.
- *   2. **compose** — one wrapping row that fills its width: method pills, the
- *      amount stepper at a fixed comfortable width, the time picker absorbing
- *      the slack, the optional note collapsed behind a toggle, then `Log feed`
- *      demoted to `secondary` because the strip above already holds the
- *      primary. With no previous feed there is no strip, so `Log feed` becomes
- *      the primary automatically.
+ * **Below `sm` it is three rows and the button**, so the page fits a phone
+ * screen with no scroll: the labels of the amount and the time are `sr-only`
+ * (the unit in the field and the two pickers say what they are), and the note
+ * toggle is an icon at the end of the time row, not a row of its own.
  *
  * The note only expands when asked for, and it takes over the slack the time
- * field was absorbing, so opening it never leaves a half-empty row and the
- * default card stays short. Compact drops the time + note fields, stamps the
- * feed at "now", and stacks full-width controls for the day widget's ~270px
- * zone.
+ * field was absorbing, so opening it never leaves a half-empty row. Compact
+ * drops the time + note fields and stamps the feed at "now".
  */
 export function AddFeedForm({
   last,
   onAdd,
   compact = false,
 }: {
+  /** The previous feed — only the placeholder of the amount reads it. */
   last: { method: FeedMethod; amount_ml: number | null; minutes: number | null; fed_at?: string } | null
   onAdd: (i: AddFeedInput) => Promise<void>
   compact?: boolean
 }) {
   const tf = useT().feed
-  const locale = useDateLocale()
   const fields = useFieldLabels()
-  const lastDetail = !last
-    ? ''
-    : last.amount_ml != null
-      ? `${last.amount_ml} ${tf.mlShort}`
-      : last.minutes != null
-        ? `${last.minutes} ${tf.minShort}`
-        : ''
-  const lastTime = last?.fed_at ? fmtTime(last.fed_at, locale) : ''
   const [method, setMethod] = useState<FeedMethod>('bottle')
   const [amount, setAmount] = useState<number | null>(null)
   const [minutes, setMinutes] = useState<number | null>(null)
@@ -83,32 +67,6 @@ export function AddFeedForm({
   const [note, setNote] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-
-  // Prefill from the previous feed but stamp the time to now.
-  function copyLast() {
-    if (!last) return
-    setMethod(last.method)
-    setAmount(last.amount_ml)
-    setMinutes(last.minutes)
-    setWhen(null)
-  }
-
-  // One tap: log an identical feed to the last one, stamped now.
-  async function submitLast() {
-    if (!last) return
-    setBusy(true)
-    try {
-      await onAdd({
-        fed_at: new Date().toISOString(),
-        method: last.method,
-        amount_ml: last.method === 'breast' ? null : last.amount_ml,
-        minutes: last.method === 'breast' ? last.minutes : null,
-        note: null,
-      })
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -184,55 +142,13 @@ export function AddFeedForm({
         placeholder: last?.amount_ml != null ? String(last.amount_ml) : '120',
       }
 
-  /** What `Repeat last` will log, so the shortcut is never a blind tap. */
-  const lastSummary = last && (
-    <>
-      {tf.lastFeed}: <span className="font-medium text-foreground">{tf[last.method]}</span>
-      {lastDetail && (
-        <>
-          {' · '}
-          <span className="font-medium text-foreground">{lastDetail}</span>
-        </>
-      )}
-      {lastTime && (
-        <>
-          {' · '}
-          {/* The entry-time treatment, shared verbatim with the logged-feed rows
-              on `/feed`: heading face, semibold, tabular, sized by its row. It
-              used to be plain muted text here — the only unemphasised value on a
-              line whose method and amount are both `text-foreground`. */}
-          <span className="font-heading font-semibold tabular-nums text-foreground">{lastTime}</span>
-        </>
-      )}
-    </>
-  )
-
   if (compact) {
     return (
       <form onSubmit={submit} className="flex flex-col gap-3">
-        {/* The fast path first: read the last feed, tap once, done. */}
-        {last && (
-          <div className="flex flex-col gap-2 rounded-lg bg-muted/60 px-3 py-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <span className="min-w-0">{lastSummary}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="md"
-                onClick={copyLast}
-                className="-mr-1.5 px-2 text-xs text-muted-foreground"
-              >
-                <Copy className="mr-1.5 size-3.5" /> {tf.copyLast}
-              </Button>
-            </div>
-            <Button type="button" onClick={submitLast} disabled={busy} className="w-full">
-              <Repeat className="mr-2 size-4" /> {tf.repeatLast}
-            </Button>
-          </div>
-        )}
-        {/* Method, amount and submit on one line — the whole compose step in a
-            single glance rather than three stacked full-width blocks with a
-            label above the middle one.
+        {/* Method and amount on one line — the whole compose step in a
+            single glance rather than stacked full-width blocks with a
+            label above the middle one. The button that logs it has the
+            row under them to itself.
 
             It used to be three rows because the day's tool zone was ~21rem, and
             in that width a shared row squeezed the stepper to ~40px of value
@@ -254,62 +170,48 @@ export function AddFeedForm({
             {amountLabelText}
           </Label>
           <NumberInput {...amountProps} {...fields.stepper} className="w-40 shrink-0" />
-          {/* Demoted to `secondary` while a one-tap repeat exists above; the
-              only filled button here when it doesn't. Takes the row's slack so
-              the line always ends flush, and never shrinks under its label. */}
-          <Button
-            type="submit"
-            size="md"
-            variant={last ? 'secondary' : 'default'}
-            disabled={busy}
-            className="min-w-[7.5rem] flex-1"
-          >
-            <Milk className="mr-2 size-4" /> {tf.save}
-          </Button>
         </div>
+        {/* **The thing the form is for, and it looks it.** This was a grey
+            `secondary` button squeezed in at the end of the row — the
+            quietest control in a card whose only job is to log a feed. It
+            has its own row, the full width, the `lg` height and the `cta`
+            fill. */}
+        <Button type="submit" variant="cta" size="lg" disabled={busy} className="w-full">
+          <Milk className="mr-2 size-4" /> {tf.save}
+        </Button>
       </form>
     )
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      {last && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted/50 p-2 sm:p-2.5">
-          <p className="min-w-0 flex-1 px-1 text-xs text-muted-foreground sm:text-[13px]">{lastSummary}</p>
-          {/* Reversed on a phone so the primary sits above the quiet prefill;
-              side by side (quiet first) once there is room for a row. */}
-          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center">
-            {/* Same size as everything else in the card; the hierarchy is
-                carried by the fill, never by being taller. */}
-            <Button type="button" variant="ghost" size="md" onClick={copyLast} className="text-muted-foreground">
-              <Copy className="mr-2 size-4" /> {tf.copyLast}
-            </Button>
-            <Button type="button" size="md" onClick={submitLast} disabled={busy}>
-              <Repeat className="mr-2 size-4" /> {tf.repeatLast}
-            </Button>
-          </div>
-        </div>
-      )}
-
+    <form onSubmit={submit} className="flex flex-col gap-2.5 sm:gap-4">
       {/* One wrapping row, widths by importance rather than a 4-up grid: the
           pills take a row of their own until `xl`, the stepper a fixed
           comfortable field, and whichever of time/note is expanded absorbs the
           slack — so no row is ever left half-empty. */}
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-full xl:w-auto">{methodTabs}</div>
+      <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+        <div className="max-sm:w-auto w-full xl:w-auto">{methodTabs}</div>
 
-        <div className="w-full space-y-1.5 sm:w-[10rem]">
-          <Label htmlFor={amountId}>{amountLabelText}</Label>
+        {/* Beside the pills where the phone is wide enough; else it wraps
+            and takes the row. */}
+        <div className="w-full space-y-1.5 max-sm:w-auto max-sm:min-w-36 max-sm:flex-1 sm:w-[10rem]">
+          <Label htmlFor={amountId} className="max-sm:sr-only">
+            {amountLabelText}
+          </Label>
           <NumberInput {...amountProps} {...fields.stepper} />
         </div>
 
         <div
           className={cn(
-            'w-full flex flex-col gap-1.5',
+            // On a phone it leaves 44px + the gap for the note toggle, and
+            // grows into that when the toggle is gone (the note is open).
+            'w-full flex flex-col gap-1.5 max-sm:w-auto max-sm:grow max-sm:basis-[calc(100%-3.25rem)]',
             noteOpen ? 'sm:w-[12rem]' : 'sm:min-w-[12rem] sm:flex-1 lg:max-w-[17rem]',
           )}
         >
-          <Label htmlFor="f-when">{tf.timeLabel}</Label>
+          <Label htmlFor="f-when" className="max-sm:sr-only">
+            {tf.timeLabel}
+          </Label>
           <DateTimePicker
             id="f-when"
             size="md"
@@ -337,23 +239,29 @@ export function AddFeedForm({
             type="button"
             variant="ghost"
             aria-expanded={false}
+            title={tf.noteLabel}
             onClick={() => setNoteOpen(true)}
-            className="w-full justify-start px-2 text-muted-foreground sm:w-auto"
+            className="px-2 text-muted-foreground max-sm:w-11 max-sm:shrink-0 max-sm:px-0 sm:justify-start"
           >
-            <Plus className="mr-2 size-4" /> {tf.noteLabel}
+            <NotebookPen className="size-4 sm:hidden" />
+            <Plus className="mr-2 size-4 max-sm:hidden" />
+            <span className="max-sm:sr-only">{tf.noteLabel}</span>
           </Button>
         )}
 
-        <Button
-          type="submit"
-          size="md"
-          variant={last ? 'secondary' : 'default'}
-          disabled={busy}
-          className="w-full sm:ml-auto sm:w-auto"
-        >
-          <Milk className="mr-2 size-4" /> {tf.save}
-        </Button>
       </div>
+      {/* On a row of its own, so it can be `lg` while the fields stay `md`:
+          full width on a phone, wide enough from `sm` to stay the obvious
+          thing to press — the same shape as the tracker's Start. */}
+      <Button
+        type="submit"
+        variant="cta"
+        size="lg"
+        disabled={busy}
+        className="w-full sm:w-auto sm:min-w-64 sm:self-start"
+      >
+        <Milk className="mr-2 size-4" /> {tf.save}
+      </Button>
     </form>
   )
 }

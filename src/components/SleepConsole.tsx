@@ -57,10 +57,14 @@ export function SleepConsole({
           card whose next-loudest thing is a clock that cannot be clicked. The
           variant is the emphasis knob, so it says the same thing in both states:
           this is the button. */}
+      {/* `cta` and `lg` on both screens, and the whole row on a phone: the
+          badge and the clock are not controls, so they wrap under it. */}
       <Button
-        size={compact ? 'md' : 'lg'}
+        variant="cta"
+        size="lg"
         disabled={busy}
         onClick={() => void run(log.running ? () => log.stop() : () => log.start())}
+        className="w-full sm:w-auto sm:min-w-64"
       >
         {log.running ? <Sun /> : <Moon />}
         {log.running ? tsl.stop : tsl.start}

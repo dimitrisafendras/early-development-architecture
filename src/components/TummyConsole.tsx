@@ -134,7 +134,7 @@ export function TummyConsole({
   )[0]
 
   return (
-    <div className={cn('flex flex-col', compact ? 'gap-4' : 'gap-7', className)}>
+    <div className={cn('flex flex-col', compact ? 'gap-4' : 'gap-4 sm:gap-7', className)}>
       {/* The readout, on its own line so it can be as big as it deserves — it is
           the one thing being watched. */}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
@@ -270,7 +270,7 @@ export function TummyConsole({
           wide enough to stay the obvious thing to press. */}
       {tracker.isRunning ? (
         <Button
-          size={compact ? 'md' : 'lg'}
+          size="lg"
           variant="destructive"
           className={cn('w-full', !compact && 'sm:w-auto sm:min-w-64 sm:self-start')}
           onClick={() => void tracker.stop()}
@@ -279,7 +279,8 @@ export function TummyConsole({
         </Button>
       ) : (
         <Button
-          size={compact ? 'md' : 'lg'}
+          variant="cta"
+          size="lg"
           className={cn('w-full', !compact && 'sm:w-auto sm:min-w-64 sm:self-start')}
           onClick={() => void tracker.start()}
         >

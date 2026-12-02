@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Timer } from 'lucide-react'
+import { NotebookPen, Timer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { Input } from '@/components/ui/input'
@@ -8,6 +8,7 @@ import { useFieldLabels } from '../lib/useFieldLabels'
 import { useNow } from '../lib/useNow'
 import { dateTimeKeyFromISO, isoFromDateTimeKey } from '../lib/dates'
 import { useT } from '../i18n'
+import { cn } from '@/lib/utils'
 
 /**
  * Log a sleep that has already finished.
@@ -53,6 +54,9 @@ export function AddSleepForm({
   const start = pickedStart ?? dateTimeKeyFromISO(new Date(now.getTime() - 60 * 60_000).toISOString())
   const end = pickedEnd ?? dateTimeKeyFromISO(now.toISOString())
   const [note, setNote] = useState('')
+  // Phone only: the note is behind an icon at the end of the "woke up" row,
+  // so the form is two rows and the button. From `sm` the field is always there.
+  const [noteOpen, setNoteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const startISO = isoFromDateTimeKey(start)
@@ -72,6 +76,7 @@ export function AddSleepForm({
     try {
       await onAdd({ started_at: startISO, ended_at: endISO, note: note.trim() || null })
       setNote('')
+      setNoteOpen(false)
       setStart(null)
       setEnd(null)
     } finally {
@@ -80,9 +85,9 @@ export function AddSleepForm({
   }
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border pt-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[12rem] flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2.5 border-t border-border pt-3 sm:gap-3 sm:pt-4">
+      <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+        <div className="min-w-[12rem] flex flex-col gap-1 sm:gap-1.5">
           <Label htmlFor={`${idPrefix}-start`}>{tsl.startLabel}</Label>
           <DateTimePicker
             id={`${idPrefix}-start`}
@@ -92,7 +97,7 @@ export function AddSleepForm({
             {...fields.dateTimePicker}
           />
         </div>
-        <div className="min-w-[12rem] flex flex-col gap-1.5">
+        <div className="min-w-[12rem] flex flex-col gap-1 sm:gap-1.5">
           <Label htmlFor={`${idPrefix}-end`}>{tsl.endLabel}</Label>
           {/* The *end* is what is wrong in both cases — it is either before the
               start or in the future — so that is the field that carries the
@@ -106,21 +111,46 @@ export function AddSleepForm({
             {...fields.dateTimePicker}
           />
         </div>
+        {!compact && !noteOpen && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={tsl.noteLabel}
+            title={tsl.noteLabel}
+            onClick={() => setNoteOpen(true)}
+            className="shrink-0 text-muted-foreground sm:hidden"
+          >
+            <NotebookPen className="size-4" />
+          </Button>
+        )}
         {!compact && (
-          <div className="min-w-[10rem] flex-1 space-y-1.5">
-            <Label htmlFor={`${idPrefix}-note`}>{tsl.noteLabel}</Label>
+          <div className={cn('min-w-[10rem] flex-1 space-y-1.5', !noteOpen && 'max-sm:hidden')}>
+            {/* On a phone the label is the placeholder: one row, not two. */}
+            <Label htmlFor={`${idPrefix}-note`} className="max-sm:sr-only">
+              {tsl.noteLabel}
+            </Label>
             <Input
               id={`${idPrefix}-note`}
               size="md"
+              placeholder={tsl.noteLabel}
+              className="sm:placeholder:text-transparent"
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
           </div>
         )}
-        <Button size="md" disabled={busy || Boolean(error)} onClick={() => void submit()}>
-          <Timer /> {tsl.save}
-        </Button>
       </div>
+      {/* Under the fields, on its own row — see `AddFeedForm`. */}
+      <Button
+        variant="cta"
+        size="lg"
+        disabled={busy || Boolean(error)}
+        onClick={() => void submit()}
+        className={cn('w-full', !compact && 'sm:w-auto sm:min-w-64 sm:self-start')}
+      >
+        <Timer /> {tsl.save}
+      </Button>
       {error && (
         <p role="alert" className="text-xs font-medium text-destructive">
           {error}

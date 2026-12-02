@@ -219,6 +219,7 @@ export function ComponentsSection() {
         <div className="grid gap-4 lg:grid-cols-2">
           <Specimen label="Button — variants">
             <Button>Default</Button>
+            <Button variant="cta">Log (cta)</Button>
             <Button variant="secondary">Secondary</Button>
             <Button variant="outline">Outline</Button>
             <Button variant="ghost">Ghost</Button>

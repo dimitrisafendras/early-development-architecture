@@ -10,6 +10,11 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        // **The one action a card exists for** — "Log feed", "Start sleep".
+        // The fill of `default`, plus weight and a glow in the accent (which
+        // on a tool page is the activity's own hue). It is for a button on a
+        // row of its own, at `lg`; beside a field, `default` is the fill.
+        cta: "bg-primary font-semibold text-primary-foreground shadow-[0_10px_28px_-10px_var(--primary)] hover:bg-primary/85",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
