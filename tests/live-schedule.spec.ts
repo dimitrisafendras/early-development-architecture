@@ -132,6 +132,7 @@ test('logging the feed you are in moves "now" to what comes after it', async ({ 
   const head = page.locator('#moment-head')
   await expect(head).toContainText('Milk feed')
   await page.getByRole('button', { name: 'Log feed' }).click()
+  await page.getByRole('button', { name: 'Log without it' }).click()
   await expect(head).toContainText('Play & connect')
 })
 

@@ -936,6 +936,7 @@ test('the Today page wears the hue of the moment it is showing', async ({ page }
   await expect(html).toHaveAttribute('data-tool', 'feed')
   // Logging the feed finishes it; the bath is now, and the page says so.
   await page.getByRole('button', { name: 'Log feed' }).click()
+  await page.getByRole('button', { name: 'Log without it' }).click()
   await expect(html).toHaveAttribute('data-tool', 'care')
 
   // And it is given back on the way out.

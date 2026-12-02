@@ -7,6 +7,7 @@ import { NumberInput, type NumberInputProps } from '@/components/ui/number-input
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { cn } from '@/lib/utils'
 import { SegmentedGroup } from '@/components/ui/segmented-group'
+import { MissingValuesDialog } from './MissingValuesDialog'
 import { nowDateTimeKey } from '../lib/dates'
 import { useFieldLabels } from '../lib/useFieldLabels'
 import { useNow } from '../lib/useNow'
@@ -67,6 +68,11 @@ export function AddFeedForm({
   const [note, setNote] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  // The question that opens when "Log feed" is pressed with no amount: see
+  // `MissingValuesDialog`. Its field has its own value, so an answer that is
+  // abandoned does not stay behind in the form.
+  const [ask, setAsk] = useState(false)
+  const [askValue, setAskValue] = useState<number | null>(null)
 
   /**
    * What the repeat button logs, in its own words: the method, then the
@@ -132,16 +138,16 @@ export function AddFeedForm({
     </div>
   )
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  /** Log the feed with `value` on the scale of the method (ml or minutes). */
+  async function save(value: number | null) {
     setBusy(true)
     try {
       await onAdd({
         // An untouched field is the instant of the tap, not the minute last drawn.
         fed_at: compact || picked == null ? new Date().toISOString() : new Date(picked).toISOString(),
         method,
-        amount_ml: method === 'breast' ? null : amount,
-        minutes: method === 'breast' ? minutes : null,
+        amount_ml: method === 'breast' ? null : value,
+        minutes: method === 'breast' ? value : null,
         note: note.trim() || null,
       })
       setAmount(null)
@@ -149,9 +155,24 @@ export function AddFeedForm({
       setNote('')
       setNoteOpen(false)
       setWhen(null)
+      setAsk(false)
     } finally {
       setBusy(false)
     }
+  }
+
+  /**
+   * A press with no amount does not save a feed with a hole in it and does
+   * not paint the field red: it asks. The question opens on the last amount
+   * of the same kind when there is one, so the usual answer is one press.
+   */
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    const value = method === 'breast' ? minutes : amount
+    if (value != null) return void save(value)
+    const sameKind = last != null && (last.method === 'breast') === (method === 'breast')
+    setAskValue(!sameKind ? null : method === 'breast' ? last.minutes : last.amount_ml)
+    setAsk(true)
   }
 
   // Every control in the compose row — pills, stepper, picker, note, submit —
@@ -206,9 +227,40 @@ export function AddFeedForm({
         placeholder: last?.amount_ml != null ? String(last.amount_ml) : '120',
       }
 
+  const askDialog = (
+    <MissingValuesDialog
+      open={ask}
+      onOpenChange={setAsk}
+      title={isBreast ? tf.askMinutes : tf.askAmount}
+      description={tf.askHint}
+      confirmLabel={
+        <>
+          <Milk className="mr-2 size-4" /> {tf.save}
+        </>
+      }
+      canConfirm={askValue != null}
+      onConfirm={() => void save(askValue)}
+      skipLabel={tf.askSkip}
+      onSkip={() => void save(null)}
+      busy={busy}
+    >
+      <div className="space-y-1.5">
+        <Label htmlFor="f-ask">{amountLabelText}</Label>
+        <NumberInput
+          {...amountProps}
+          {...fields.stepper}
+          id="f-ask"
+          value={askValue}
+          onValueChange={setAskValue}
+        />
+      </div>
+    </MissingValuesDialog>
+  )
+
   if (compact) {
     return (
       <form onSubmit={submit} className="flex flex-col gap-3">
+        {askDialog}
         {/* Method and amount on one line — the whole compose step in a
             single glance rather than stacked full-width blocks with a
             label above the middle one. The button that logs it has the
@@ -247,6 +299,7 @@ export function AddFeedForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-2.5 sm:gap-4">
+      {askDialog}
       {/* One wrapping row, widths by importance rather than a 4-up grid: the
           pills take a row of their own until `xl`, the stepper a fixed
           comfortable field, and whichever of time/note is expanded absorbs the

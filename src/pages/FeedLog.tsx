@@ -160,7 +160,14 @@ export default function FeedLog() {
                 frames, so only the quick tiles stand above the input — but as
                 one line and a hairline bar, not a titled block: it is the
                 reason to log, not the thing you came to do. */}
-            {feedsRange && <FeedProgress count={feed.todayFeeds.length} range={feedsRange} />}
+            {/* On a phone it goes under the form: there the two buttons
+                must be above the tab bar with no scroll, and this line is
+                the one thing above them that is not a control. */}
+            {feedsRange && (
+              <div className="max-sm:order-last">
+                <FeedProgress count={feed.todayFeeds.length} range={feedsRange} />
+              </div>
+            )}
             <AddFeedForm last={feed.lastMeasured ?? feed.lastFeed} onAdd={feed.add} />
             {/* The card's single footnote — the age guide and its disclaimer,
                 which used to be two competing hint lines. */}

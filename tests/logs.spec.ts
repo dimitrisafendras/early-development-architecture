@@ -41,6 +41,46 @@ test.describe('feed log', () => {
     expect(under).toBe(true)
   })
 
+  test('a press with no amount asks for it: a question, not a red field', async ({ page }) => {
+    await page.goto('feed')
+    await hideOverlays(page)
+    await page.getByRole('button', { name: 'Log feed' }).click()
+
+    // Nothing was saved, and nothing was marked as wrong.
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: 'How much was the feed?' })).toBeVisible()
+    await expect(page.locator('#feed-history').getByText('120 ml')).toHaveCount(1)
+    expect(await page.locator('[aria-invalid="true"]').count()).toBe(0)
+
+    // It opens on the last amount of the same kind, so the answer is one press.
+    await expect(dialog.locator('#f-ask')).toHaveValue('120')
+    await dialog.getByRole('button', { name: 'Log feed' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('#feed-history').getByText('120 ml')).toHaveCount(2)
+  })
+
+  test('the question can be left, or answered with "no amount"', async ({ page }) => {
+    await page.goto('feed')
+    await hideOverlays(page)
+    // A breastfeed has no last value of its kind here: the button waits for one.
+    await page.getByRole('radio', { name: 'Breast' }).click()
+    await page.getByRole('button', { name: 'Log feed' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: 'How long was the feed?' })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Log feed' })).toBeDisabled()
+
+    // Escape leaves it and saves nothing.
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('#feed-history li')).toHaveCount(1)
+
+    // The quiet button saves the feed as it is.
+    await page.getByRole('button', { name: 'Log feed' }).click()
+    await dialog.getByRole('button', { name: 'Log without it' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('#feed-history li')).toHaveCount(2)
+  })
+
   test('on a phone the glance is short and no clock time is cut', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'the phone layout')
     await page.clock.install({ time: new Date(new Date().setHours(12, 0, 0, 0)) })
