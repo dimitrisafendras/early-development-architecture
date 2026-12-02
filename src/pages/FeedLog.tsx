@@ -19,6 +19,7 @@ import { useFeedLog, type FeedEntry } from '../lib/useFeedLog'
 import { useFieldLabels } from '../lib/useFieldLabels'
 import { bandIndex, feedIntervalMins, formatDuration, minutesOfDay, todayKey } from '../lib/schedule'
 import { useSchedule } from '../lib/useSchedule'
+import { useLiveSchedule } from '../lib/useLiveSchedule'
 import { useNow } from '../lib/useNow'
 import { dateTimeKeyFromISO, formatDateKey, isoFromDateTimeKey, useDateLocale } from '../lib/dates'
 import { feedingRows, feedingUppers } from '../data'
@@ -59,7 +60,28 @@ export default function FeedLog() {
   // tomorrow's first.
   const schedule = useSchedule()
   const now = useNow()
+  const live = useLiveSchedule(now)
   const nextFeed = (() => {
+    // When the day is following a feed, the Day timeline has already placed
+    // the next one — read it from there, so the two screens name one time.
+    if (feed.lastFeed && live.shift?.kind === 'feed') {
+      const fed = new Date(feed.lastFeed.fed_at)
+      const fedMins = fed.getHours() * 60 + fed.getMinutes()
+      let gap: number | null = null
+      for (const slot of live.schedule) {
+        if (slot.type !== 'feed' && slot.type !== 'meal') continue
+        const g = (minutesOfDay(slot.time) - fedMins + 1440) % 1440
+        // The feed just logged ends at the log, so it is a day away, not next.
+        if (g > 0 && (gap == null || g < gap)) gap = g
+      }
+      if (gap != null) {
+        const due = new Date(fed.getTime() + gap * 60_000)
+        return {
+          time: fmtTime(due.toISOString(), locale),
+          wait: Math.max(0, Math.ceil((due.getTime() - now.getTime()) / 60_000)),
+        }
+      }
+    }
     const interval = feedIntervalMins(schedule)
     if (feed.lastFeed && interval) {
       const due = new Date(new Date(feed.lastFeed.fed_at).getTime() + interval * 60_000)
