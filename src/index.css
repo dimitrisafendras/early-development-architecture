@@ -391,46 +391,13 @@ section {
   --accent-foreground: oklch(0.89 0.07 355);
 }
 
-/* The accent roles as typed colours, so a change of `data-tool` can *animate*:
-   an unregistered custom property flips, a registered `<color>` interpolates.
-   The Today page changes hue whenever the moment does — a feed logged, a nap
-   started — and a hard cut there reads as the page reloading. Colour only, and
-   not at all for someone who asked for less motion. */
-@property --primary {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: oklch(0.5 0.1 250);
-}
-@property --primary-foreground {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: oklch(0.985 0 0);
-}
-@property --ring {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: oklch(0.5 0.1 250);
-}
-@property --accent {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: oklch(0.95 0.03 250);
-}
-@property --accent-foreground {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: oklch(0.42 0.09 250);
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root {
-    transition:
-      --primary 700ms ease-in-out,
-      --primary-foreground 700ms ease-in-out,
-      --ring 700ms ease-in-out,
-      --accent 700ms ease-in-out,
-      --accent-foreground 700ms ease-in-out;
-  }
-}
+/* **The accent changes in one frame; it is not animated.** The five accent
+   roles were registered `<color>` properties with a 700 ms transition on
+   `:root`. They are inherited, so for 700 ms every frame recalculated the
+   style of the whole document and repainted all that reads them — the five
+   blurred fields of the aurora, each the size of the viewport, among them.
+   On a phone that was a page change that lagged and flickered. Do not put a
+   transition on a colour token of `:root` again. */
 
 @layer base {
   * {

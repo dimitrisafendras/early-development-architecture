@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import Day from './pages/Day'
 import Schedule from './pages/Schedule'
@@ -38,7 +38,9 @@ export default function App() {
 
   // On `<html>`, not on the page: popovers and dialogs are portalled out of the
   // page, and a picker opened on the sleep page has to be the sleep colour too.
-  useEffect(() => {
+  // Before the paint, so the first frame of a page has its own colour — an
+  // effect ran after it, and the page showed one frame in the old hue.
+  useLayoutEffect(() => {
     const root = document.documentElement
     if (tool) root.setAttribute('data-tool', tool)
     else root.removeAttribute('data-tool')

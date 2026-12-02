@@ -186,6 +186,9 @@ const AURORA_FIELDS: AuroraField[] = [
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 
+/** Where the fields move: a wide screen with a mouse. */
+const DRIFT_MEDIA = '(min-width: 1024px) and (hover: hover) and (pointer: fine)'
+
 export function AuroraBackground() {
   const fieldRefs = useRef<(HTMLDivElement | null)[]>([])
 
@@ -200,6 +203,13 @@ export function AuroraBackground() {
   // *CSS* animations only; WAAPI is unaffected by it, hence the explicit guard.
   useEffect(() => {
     const reduceMotion = window.matchMedia(REDUCED_MOTION)
+    // **The drift is for a desktop.** Five blurred fields the size of the
+    // viewport, each one moved every frame, under two bars that blur what is
+    // behind them: on a phone that held the whole app near 18 frames a second
+    // (measured on a slowed CPU; 58 with the drift stopped), all the time and
+    // for nothing a thumb-length screen shows. A touch device, or a screen
+    // below `lg`, gets the same aurora standing still.
+    const canDrift = window.matchMedia(DRIFT_MEDIA)
     let animations: Animation[] = []
 
     const stop = () => {
@@ -211,7 +221,7 @@ export function AuroraBackground() {
      *  user has asked for reduced motion. */
     const sync = () => {
       stop()
-      if (reduceMotion.matches) return
+      if (reduceMotion.matches || !canDrift.matches) return
       AURORA_FIELDS.forEach((field, index) => {
         const el = fieldRefs.current[index]
         if (!el) return
@@ -242,8 +252,10 @@ export function AuroraBackground() {
 
     sync()
     reduceMotion.addEventListener('change', sync)
+    canDrift.addEventListener('change', sync)
     return () => {
       reduceMotion.removeEventListener('change', sync)
+      canDrift.removeEventListener('change', sync)
       stop()
     }
   }, [])
