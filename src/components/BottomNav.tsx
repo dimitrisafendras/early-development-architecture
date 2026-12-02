@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { GlassSurface } from '@dimitrisafendras/liquid-glass'
 import { cn } from '@/lib/utils'
-import { bottomTabs } from '../lib/appAreas'
+import { useBottomTabs } from '../lib/navOrder'
 import { useT } from '../i18n'
 
 /**
@@ -18,6 +18,8 @@ import { useT } from '../i18n'
 export function BottomNav() {
   const t = useT()
   const { pathname } = useLocation()
+  // In the person's own order — the same one the rail and the menu show.
+  const bottomTabs = useBottomTabs()
   // -1 on the routes that aren't tabs (`/wiki`, `/design-system`, the auth
   // pages), where no tab is lit and the indicator stays out of the way.
   const activeIndex = bottomTabs.findIndex((a) => a.to === pathname)
