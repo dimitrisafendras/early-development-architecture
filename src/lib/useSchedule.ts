@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import {
+  ALTERNATE_EPOCH,
   dayTemplateForAge,
   defaultSlotMins,
   type DayTemplate,
@@ -29,6 +30,7 @@ export function buildScheduleFromTemplate(t: Messages, template: DayTemplate): S
       // Kept, so a saved copy of this slot can be re-read in the language the
       // app is in rather than the one it was saved in. See `ScheduleSlot`.
       moment: s.moment,
+      ...(s.alternate ? { alternateFrom: ALTERNATE_EPOCH } : null),
     }
   })
 }

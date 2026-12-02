@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { hideOverlays, seedFeeds, seedStore } from './helpers'
+import { hideOverlays, readStore, seedFeeds, seedStore } from './helpers'
 
 /**
  * The day follows what was logged. The program is a plan; a feed that happens
@@ -125,4 +125,108 @@ test('logging the feed you are in moves "now" to what comes after it', async ({ 
   await expect(head).toContainText('Milk feed')
   await page.getByRole('button', { name: 'Log feed' }).click()
   await expect(head).toContainText('Play & connect')
+})
+
+/**
+ * A moment can happen every second day. The newborn day is feeds and sleeps
+ * with a bath every other evening — and a bath shown on a day it does not
+ * happen is a dashboard announcing something nobody is doing.
+ */
+const withBath = {
+  customSchedules: [
+    {
+      id: 'a',
+      fromMonths: 0,
+      slots: [
+        { time: '07:00', type: 'feed', mins: 30, title: 'Morning feed', detail: '' },
+        { time: '07:30', type: 'sleep', mins: 300, title: 'Long sleep', detail: '' },
+        {
+          time: '18:35',
+          type: 'care',
+          mins: 20,
+          title: 'Evening bath',
+          detail: '',
+          alternateFrom: '2026-06-10',
+        },
+      ],
+    },
+  ],
+}
+
+test('an every-other-day moment is on the day on its days only', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 5, 10, 12, 0, 0) })
+  await seedStore(page, withBath)
+  await seedFeeds(page, [])
+  await page.goto('')
+  await hideOverlays(page)
+  await expect(page.getByText('Evening bath').first()).toBeVisible()
+})
+
+test('and is absent on the days between', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 5, 11, 12, 0, 0) })
+  await seedStore(page, withBath)
+  await seedFeeds(page, [])
+  await page.goto('')
+  await hideOverlays(page)
+  await expect(page.getByText('Long sleep').first()).toBeVisible()
+  await expect(page.getByText('Evening bath')).toHaveCount(0)
+})
+
+test('the editor asks one thing about an every-other-day moment: is today one', async ({ page }) => {
+  await seedStore(page, {
+    customSchedules: [
+      {
+        id: 'a',
+        fromMonths: 0,
+        slots: [{ time: '18:35', type: 'care', mins: 20, title: 'Evening bath', detail: '' }],
+      },
+    ],
+  })
+  await page.goto('schedule')
+  await hideOverlays(page)
+
+  const repeat = page.locator('[data-repeat]').first()
+  await expect(repeat).toHaveAttribute('data-repeat', 'daily')
+  await repeat.click()
+  await expect(page.getByText('Every other day · today is one')).toBeVisible()
+  await repeat.click()
+  await expect(page.getByText('Every other day · next is tomorrow')).toBeVisible()
+  await repeat.click()
+  await expect(repeat).toHaveAttribute('data-repeat', 'daily')
+})
+
+test('an unedited saved newborn day becomes feeds, sleeps and the bath', async ({ page }) => {
+  // "Create all nine" saved the old newborn day into the store, where a changed
+  // template can not reach it. A copy nobody edited is replaced on load.
+  const legacy = [
+    '09:00|feed|30', '09:35|care|15', '09:52|tummy|5', '10:00|sleep|150',
+    '12:30|feed|30', '13:05|play|15', '13:22|tummy|5', '13:30|sleep|150',
+    '16:00|feed|30', '16:35|play|15', '16:52|tummy|5', '17:00|sleep|75',
+    '18:15|care|20', '18:40|wind|15', '19:00|feed|30', '19:35|sleep|175',
+    '22:30|feed|25', '23:00|sleep|180', '02:00|feed|25', '02:30|sleep|180',
+    '05:30|feed|25', '05:55|sleep|185',
+  ].map((s) => {
+    const [time, type, mins] = s.split('|')
+    return { time, type, mins: Number(mins), title: 'x', detail: '' }
+  })
+  const edited = legacy.map((s, i) => (i === 0 ? { ...s, time: '09:05' } : s))
+  await seedStore(page, {
+    customSchedules: [
+      { id: 'a', fromMonths: 0, slots: legacy },
+      { id: 'b', fromMonths: 2, slots: edited },
+    ],
+  })
+  await page.goto('schedule')
+  await hideOverlays(page)
+
+  await expect
+    .poll(async () => {
+      const store = await readStore(page)
+      const programs = store.customSchedules as { slots: { type: string; alternateFrom?: string }[] }[]
+      return programs.map((p) => [...new Set(p.slots.map((s) => s.type))].sort().join(','))
+    })
+    .toEqual(['care,feed,sleep', 'care,feed,play,sleep,tummy,wind'])
+  const store = await readStore(page)
+  const newborn = (store.customSchedules as { slots: { type: string; alternateFrom?: string }[] }[])[0]
+  expect(newborn.slots.filter((s) => s.type === 'care').every((s) => s.alternateFrom)).toBe(true)
 })

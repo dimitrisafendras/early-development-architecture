@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, Trash2, Plus, Check, AlertTriangle } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Trash2, Plus, Check, AlertTriangle, Repeat } from 'lucide-react'
 import { GlassScrollArea } from '@dimitrisafendras/liquid-glass'
 import { cn } from '@/lib/utils'
 import { PageFrame } from '../components/PageFrame'
@@ -28,7 +28,16 @@ import {
 } from '../lib/useSchedule'
 import { useBabyAge } from '../components/AgeBadge'
 import { useFieldLabels } from '../lib/useFieldLabels'
-import { slotEndTime, sortByClock, overlapMinutes, formatAgeRange, firstFreeTime } from '../lib/schedule'
+import {
+  slotEndTime,
+  sortByClock,
+  overlapMinutes,
+  formatAgeRange,
+  firstFreeTime,
+  cycleStart,
+  occursOn,
+  todayKey,
+} from '../lib/schedule'
 import { useAppStore, sortSchedules, type AgeSchedule } from '../store'
 import { useT } from '../i18n'
 
@@ -675,6 +684,31 @@ const SlotRow = memo(function SlotRow({
   }
 
   const overlap = next ? overlapMinutes(row, next) : 0
+
+  /**
+   * Every day → every other day from today → every other day from tomorrow →
+   * every day. One control with three positions rather than a toggle and a
+   * date field: the only question a caregiver can answer about a bath every
+   * second day is "is today one?", so that is the only thing asked.
+   *
+   * "Today" is the day-cycle's day, so at 02:00 it is still yesterday's.
+   */
+  const cycleDay = cycleStart(new Date())
+  const repeat: 'daily' | 'today' | 'tomorrow' = !row.alternateFrom
+    ? 'daily'
+    : occursOn(row, cycleDay)
+      ? 'today'
+      : 'tomorrow'
+  const repeatText =
+    repeat === 'daily' ? ts.repeatEveryDay : repeat === 'today' ? ts.repeatToday : ts.repeatTomorrow
+  const cycleRepeat = () => {
+    const tomorrow = new Date(cycleDay)
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    onPatch(row.uid, {
+      alternateFrom:
+        repeat === 'daily' ? todayKey(cycleDay) : repeat === 'today' ? todayKey(tomorrow) : undefined,
+    })
+  }
   const warningId = `slot-overlap-${row.uid}`
 
   return (
@@ -793,6 +827,18 @@ const SlotRow = memo(function SlotRow({
               type="button"
               variant="ghost"
               size="icon"
+              data-repeat={repeat}
+              aria-label={ts.repeatChange.replace('{state}', repeatText)}
+              title={ts.repeatChange.replace('{state}', repeatText)}
+              onClick={cycleRepeat}
+              className={repeat === 'daily' ? 'text-muted-foreground hover:text-foreground' : 'text-primary'}
+            >
+              <Repeat className="size-4" aria-hidden />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
               aria-label={ts.remove}
               onClick={() => onRemove(row.uid)}
               className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
@@ -807,6 +853,14 @@ const SlotRow = memo(function SlotRow({
           day has slack, and a caregiver mid-edit has a baby on one arm. It is a
           live region and is named by the two fields that cause it, so it is not
           a sentence only sighted users discover. */}
+      {/* An icon alone can not say "not today". Shown only when the moment is
+          not daily, so an ordinary row stays one line. */}
+      {repeat !== 'daily' && (
+        <p className="flex items-center gap-1.5 px-4 pb-2 pl-11 text-xs text-muted-foreground">
+          <Repeat className="size-3.5 shrink-0 text-primary" aria-hidden />
+          {repeatText}
+        </p>
+      )}
       {overlap > 0 && (
         <p
           id={warningId}

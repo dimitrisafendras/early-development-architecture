@@ -59,6 +59,23 @@ export function feedIntervalMins(schedule: { time: string; type: string }[]): nu
   return gaps[Math.floor((gaps.length - 1) / 2)]
 }
 
+/**
+ * Whether a moment is part of the day that started on `day`.
+ *
+ * Every moment is, except one marked every-other-day (`alternateFrom`): that
+ * one happens on its date and on every second day either side of it. Counted
+ * in calendar days, not milliseconds, so a daylight-saving night does not flip
+ * the bath to the other day.
+ */
+export function occursOn(slot: { alternateFrom?: string }, day: Date): boolean {
+  if (!slot.alternateFrom) return true
+  const [y, m, d] = slot.alternateFrom.split('-').map(Number)
+  if (!y || !m || !d) return true
+  const from = Date.UTC(y, m - 1, d)
+  const on = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate())
+  return Math.abs(Math.round((on - from) / 86_400_000)) % 2 === 0
+}
+
 /** Something the caregiver logged: a feed, a sleep or a tummy session. */
 export interface LoggedMoment {
   kind: 'feed' | 'sleep' | 'tummy'
