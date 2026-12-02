@@ -183,6 +183,7 @@ export default function FeedLog() {
             {historyCard}
             <WidgetCard icon={<Milk />} title={t.tracker.weekTitle}>
               <FeedWeekChart
+                tool="feed"
                 labels={week.map((d) => formatDateKey(d.key, locale, { weekday: 'short' }))}
                 ml={week.map((d) => Math.round(d.ml))}
                 counts={week.map((d) => d.count)}
