@@ -69,7 +69,12 @@ export function WidgetPage({
       title={title}
       aside={aside}
       toolbar={toolbar}
-      className={className}
+      // **On a phone the page ends at the button that logs.** Tiles, the
+      // tier label and the input card must fit above the tab bar of a
+      // 360x640 screen with no scroll — so below `sm` the blocks stand 12px
+      // apart, the label of the input tier is `sr-only`, and the input card
+      // has 12px of padding. `logs.spec.ts` holds the feed page to that screen.
+      className={cn('max-sm:gap-3', className)}
     >
       {children}
 
@@ -77,11 +82,14 @@ export function WidgetPage({
           input tier's eyebrow sat 12px above its card while the detail tier's sat
           16px above its first card — a 4px inconsistency between two adjacent,
           identically-structured tiers. */}
-      {glance && <div className="flex flex-col gap-4">{glance}</div>}
+      {glance && <div className="flex flex-col gap-2 sm:gap-4">{glance}</div>}
 
       {input && (
-        <section className="flex flex-col gap-4">
-          <Eyebrow className="text-primary/80">{inputLabel ?? t.widget.input}</Eyebrow>
+        <section className="flex flex-col gap-2 sm:gap-4 max-sm:[&>[data-slot=card]]:[--card-spacing:--spacing(3)]">
+          {/* Not drawn on a phone: the page title and the button in the card
+              name the action, and its 24px are the difference between the
+              button in view and the button under the tab bar. */}
+          <Eyebrow className="text-primary/80 max-sm:sr-only">{inputLabel ?? t.widget.input}</Eyebrow>
           {input}
         </section>
       )}
@@ -108,7 +116,7 @@ export function WidgetStatGrid({
   className?: string
 }) {
   // A tight grid on a phone, where the tiles are compact cells — see `StatTile`.
-  return <div className={cn('grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4', className)}>{children}</div>
+  return <div className={cn('grid grid-cols-2 gap-1.5 sm:gap-4 lg:grid-cols-4', className)}>{children}</div>
 }
 
 /**

@@ -55,6 +55,32 @@ test.describe('feed log', () => {
     expect(box.inside).toBe(true)
   })
 
+  test('on a small phone the page ends at the button: no scroll to log a feed', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the phone layout')
+    // 360x640 is the smallest screen the page is held to. The tab bar is a
+    // fixed overlay, so "in view" means above it, not above the fold. No
+    // `hideOverlays` here: the tab bar is what is measured against.
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.goto('feed')
+    const log = page.getByRole('button', { name: 'Log feed' })
+    await expect(log).toBeVisible()
+    const bar = await page.locator('nav[aria-label="App"]').boundingBox()
+    const box = await log.boundingBox()
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    expect(box!.y + box!.height).toBeLessThan(bar!.y)
+    // The same on the two other logging pages, for the button that starts.
+    for (const [path, name] of [
+      ['sleep', 'Start sleep'],
+      ['tracker', /Start session/],
+    ] as const) {
+      await page.goto(path)
+      const start = page.getByRole('button', { name })
+      await expect(start).toBeVisible()
+      const b = await start.boundingBox()
+      expect(b!.y + b!.height, path).toBeLessThan(bar!.y)
+    }
+  })
+
   test('the editor offers a full date and time, not a bare clock', async ({ page }) => {
     await page.goto('feed')
     await hideOverlays(page)

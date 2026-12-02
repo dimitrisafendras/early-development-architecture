@@ -206,9 +206,9 @@ export function HeaderStatus() {
   ]
 
   return (
-    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 sm:gap-x-4">
       {stats.map((stat, i) => (
-        <span key={stat.key} className="inline-flex items-baseline gap-x-4">
+        <span key={stat.key} className="inline-flex items-baseline gap-x-3 sm:gap-x-4">
           {/* A rule *between* readings, never before the first — drawn on the item
               rather than with `divide-x` so it survives wrapping. `self-center`
               keeps it centred on the line while everything else baseline-aligns. */}

@@ -138,7 +138,7 @@ export default function SleepLog() {
       }
       input={
         <Card>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-2.5 sm:gap-4">
             {/* The live control first: a sleep you are in the middle of is the
                 only thing on this page that cannot wait. */}
             <SleepConsole log={log} locale={locale} />

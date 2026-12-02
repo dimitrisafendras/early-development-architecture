@@ -27,8 +27,8 @@ import { IconChip } from './IconChip'
  * **Below `sm` the tile is a cell of a glance, not a card to read.** Four full
  * tiles were 264px of a phone screen above the one thing the page is for. There
  * the tile has the shape of a `DayGlance` cell: a 12px icon in place of the
- * chip, an 11px label in sentence case, the value at `text-lg`, 10px of
- * padding — about 60px a tile. It is the same element at both widths; only
+ * chip, an 11px label in sentence case, the value at `text-lg`, 8px of
+ * padding — about 56px a tile. It is the same element at both widths; only
  * classes change, and the chip and the small icon are both `aria-hidden`.
  */
 export function StatTile({
@@ -51,7 +51,7 @@ export function StatTile({
   return (
     <Card
       className={cn(
-        'group relative overflow-hidden bg-gradient-to-br from-card to-muted/30 [--card-spacing:--spacing(2.5)] sm:[--card-spacing:--spacing(4)] transition-[transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:shadow-[0_12px_36px_-16px] hover:shadow-primary/40',
+        'group relative overflow-hidden bg-gradient-to-br from-card to-muted/30 [--card-spacing:--spacing(2)] sm:[--card-spacing:--spacing(4)] transition-[transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:shadow-[0_12px_36px_-16px] hover:shadow-primary/40',
         className,
       )}
     >

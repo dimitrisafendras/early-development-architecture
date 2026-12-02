@@ -155,7 +155,7 @@ export default function FeedLog() {
       }
       input={
         <Card>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3 sm:gap-4">
             {/* Progress against the day's expected range sits with the form it
                 frames, so only the quick tiles stand above the input — but as
                 one line and a hairline bar, not a titled block: it is the

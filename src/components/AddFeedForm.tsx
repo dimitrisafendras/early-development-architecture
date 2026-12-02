@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Milk, Plus } from 'lucide-react'
+import { Milk, NotebookPen, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -32,6 +32,11 @@ export interface AddFeedInput {
  * with `Repeat last` and `Copy last`; it was removed on request, so the form
  * has one thing to press. The previous feed still sets the placeholder of the
  * amount.
+ *
+ * **Below `sm` it is three rows and the button**, so the page fits a phone
+ * screen with no scroll: the labels of the amount and the time are `sr-only`
+ * (the unit in the field and the two pickers say what they are), and the note
+ * toggle is an icon at the end of the time row, not a row of its own.
  *
  * The note only expands when asked for, and it takes over the slack the time
  * field was absorbing, so opening it never leaves a half-empty row. Compact
@@ -179,26 +184,34 @@ export function AddFeedForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form onSubmit={submit} className="flex flex-col gap-2.5 sm:gap-4">
       {/* One wrapping row, widths by importance rather than a 4-up grid: the
           pills take a row of their own until `xl`, the stepper a fixed
           comfortable field, and whichever of time/note is expanded absorbs the
           slack — so no row is ever left half-empty. */}
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-full xl:w-auto">{methodTabs}</div>
+      <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+        <div className="max-sm:w-auto w-full xl:w-auto">{methodTabs}</div>
 
-        <div className="w-full space-y-1.5 sm:w-[10rem]">
-          <Label htmlFor={amountId}>{amountLabelText}</Label>
+        {/* Beside the pills where the phone is wide enough; else it wraps
+            and takes the row. */}
+        <div className="w-full space-y-1.5 max-sm:w-auto max-sm:min-w-36 max-sm:flex-1 sm:w-[10rem]">
+          <Label htmlFor={amountId} className="max-sm:sr-only">
+            {amountLabelText}
+          </Label>
           <NumberInput {...amountProps} {...fields.stepper} />
         </div>
 
         <div
           className={cn(
-            'w-full flex flex-col gap-1.5',
+            // On a phone it leaves 44px + the gap for the note toggle, and
+            // grows into that when the toggle is gone (the note is open).
+            'w-full flex flex-col gap-1.5 max-sm:w-auto max-sm:grow max-sm:basis-[calc(100%-3.25rem)]',
             noteOpen ? 'sm:w-[12rem]' : 'sm:min-w-[12rem] sm:flex-1 lg:max-w-[17rem]',
           )}
         >
-          <Label htmlFor="f-when">{tf.timeLabel}</Label>
+          <Label htmlFor="f-when" className="max-sm:sr-only">
+            {tf.timeLabel}
+          </Label>
           <DateTimePicker
             id="f-when"
             size="md"
@@ -226,10 +239,13 @@ export function AddFeedForm({
             type="button"
             variant="ghost"
             aria-expanded={false}
+            title={tf.noteLabel}
             onClick={() => setNoteOpen(true)}
-            className="w-full justify-start px-2 text-muted-foreground sm:w-auto"
+            className="px-2 text-muted-foreground max-sm:w-11 max-sm:shrink-0 max-sm:px-0 sm:justify-start"
           >
-            <Plus className="mr-2 size-4" /> {tf.noteLabel}
+            <NotebookPen className="size-4 sm:hidden" />
+            <Plus className="mr-2 size-4 max-sm:hidden" />
+            <span className="max-sm:sr-only">{tf.noteLabel}</span>
           </Button>
         )}
 

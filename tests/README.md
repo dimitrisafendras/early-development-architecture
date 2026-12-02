@@ -58,7 +58,9 @@ start is refused with a visible reason and a disabled Save.
 
 Two more are about the shape of `/feed`: the form has one filled button
 ("Log feed", on a row of its own; no "Repeat last feed"), and on a phone the
-four tiles are short and the clock time in a tile is not cut.
+four tiles are short and the clock time in a tile is not cut. A third holds
+the phone to its promise: on a 360x640 screen "Log feed", "Start sleep" and
+"Start session" are above the tab bar with no scroll.
 
 ### `export.spec.ts` — the printable report
 Preview content and cover figures; the document is a light sheet while the app

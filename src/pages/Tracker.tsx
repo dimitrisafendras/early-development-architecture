@@ -166,7 +166,7 @@ export default function Tracker() {
            gradient, no `border-primary/20` (Card draws its edge as a ring, so
            that border rendered nothing). No title: the tier eyebrow names it. */
         <Card>
-          <CardContent className="flex flex-col gap-7">
+          <CardContent className="flex flex-col gap-4 sm:gap-7">
             {/* The console itself is shared with the `/daily` dashboard, which
                 is where the two used to drift: this page ran a session bar
                 while the dashboard ran a progress ring with its own clock and
