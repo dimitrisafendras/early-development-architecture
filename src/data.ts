@@ -436,6 +436,11 @@ export interface ScheduleSlot {
    * never stored: `/schedule` edits the plan itself and does not see it.
    */
   planned?: string
+  /**
+   * This moment is something that was logged, not something that was planned.
+   * Set only by `shiftScheduleToLog`, like `planned`, and never stored.
+   */
+  logged?: boolean
 }
 
 /** Typical length per activity kind, used for a slot the caregiver has just

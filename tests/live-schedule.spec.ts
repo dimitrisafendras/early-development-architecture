@@ -230,3 +230,32 @@ test('an unedited saved newborn day becomes feeds, sleeps and the bath', async (
   const newborn = (store.customSchedules as { slots: { type: string; alternateFrom?: string }[] }[])[0]
   expect(newborn.slots.filter((s) => s.type === 'care').every((s) => s.alternateFrom)).toBe(true)
 })
+
+test('the past half of the timeline is what was logged', async ({ page }) => {
+  // The timeline used to show the program's times for everything before the
+  // newest log: a feed given at 11:00 was drawn at 12:30, on the one screen
+  // meant to say how the day has gone.
+  await page.clock.install({ time: new Date(2026, 5, 10, 15, 10, 0) })
+  await seedStore(page, program)
+  const feed = (id: string, h: number, m: number) => ({
+    id,
+    fed_at: new Date(2026, 5, 10, h, m).toISOString(),
+    method: 'bottle',
+    amount_ml: 120,
+    minutes: null,
+    note: null,
+  })
+  await seedFeeds(page, [feed('f3', 15, 2), feed('f2', 11, 0), feed('f1', 8, 10)])
+  await page.goto('')
+  await hideOverlays(page)
+
+  // Each earlier feed is on the timeline where it happened, ending at its stamp.
+  await expect(page.getByText('07:40').first()).toBeVisible()
+  await expect(page.getByText('10:30').first()).toBeVisible()
+  // The planned feeds they stand for are not drawn a second time.
+  await expect(page.getByText('12:30')).toHaveCount(0)
+  // A kind nobody logged keeps its plan.
+  await expect(page.getByText('09:00').first()).toBeVisible()
+  // And a logged moment says so.
+  expect(await page.locator('[data-logged]').count()).toBeGreaterThanOrEqual(3)
+})

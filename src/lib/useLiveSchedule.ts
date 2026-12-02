@@ -38,6 +38,16 @@ export function useLiveSchedule(now: Date): { schedule: ScheduleSlot[]; shift: D
   // A feed is over when it is logged; a running sleep or session has no end.
   const fedAt = feed.lastFeed?.fed_at ?? null
   const feedKey = fedAt ? `${fedAt}|${fedAt}` : null
+  // Everything else logged this cycle, for the past half of the timeline.
+  const since = cycleStart(now).getTime()
+  const after = (iso: string) => new Date(iso).getTime() >= since
+  const olderKey = [
+    ...feed.feeds.filter((f) => after(f.fed_at) && f.fed_at !== fedAt).map((f) => `feed|${f.fed_at}|${f.fed_at}`),
+    ...sleep.sleeps
+      .filter((s) => s.ended_at && after(s.started_at))
+      .map((s) => `sleep|${s.started_at}|${s.ended_at}`),
+    ...tummy.sessions.filter((s) => after(s.started_at)).map((s) => `tummy|${s.started_at}|${s.ended_at}`),
+  ].join(',')
   const sleepKey = sleep.running
     ? `${sleep.running.started_at}|`
     : sleep.lastSleep
@@ -86,10 +96,17 @@ export function useLiveSchedule(now: Date): { schedule: ScheduleSlot[]; shift: D
     add('feed', feedKey, feedDue)
     add('sleep', sleepKey, sleepDue)
     add('tummy', tummyKey, tummyDue)
+    for (const entry of olderKey ? olderKey.split(',') : []) {
+      const [kind, start, end] = entry.split('|')
+      const at = new Date(start)
+      // The newest of each kind is already in, above.
+      if (logs.some((l) => l.kind === kind && l.at.getTime() === at.getTime())) continue
+      logs.push({ kind: kind as LoggedMoment['kind'], at, end: new Date(end) })
+    }
     // The end of the current minute, so a log stamped a few seconds ago counts.
     return shiftScheduleToLog(plan, logs, new Date((minute + 1) * 60_000))
     // `minute` is read but deliberately not a dependency: within a cycle the
     // answer only moves when a log does. `cycle` carries the day boundary.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, feedKey, sleepKey, tummyKey, feedDue, sleepDue, tummyDue, cycle])
+  }, [plan, feedKey, sleepKey, tummyKey, olderKey, feedDue, sleepDue, tummyDue, cycle])
 }
