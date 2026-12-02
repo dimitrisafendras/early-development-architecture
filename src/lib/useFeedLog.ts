@@ -152,9 +152,14 @@ export function useFeedLog(babyId: string | null, householdId: string | null) {
   const todayFeeds = feeds.filter((f) => todayKey(new Date(f.fed_at)) === today)
   const todayMl = todayFeeds.reduce((s, f) => s + (f.amount_ml ?? 0), 0)
   const lastFeed = feeds[0] ?? null
+  // The newest feed that has a number. The repeat button and the amount
+  // placeholder read this one: a feed logged with no amount would make the
+  // button say "Repeat Bottle" with nothing to repeat.
+  const lastMeasured =
+    feeds.find((f) => (f.method === 'breast' ? f.minutes != null : f.amount_ml != null)) ?? null
   const minsSinceLast = lastFeed
     ? Math.floor((Date.now() - new Date(lastFeed.fed_at).getTime()) / 60000)
     : null
 
-  return { signedIn, feeds, todayFeeds, todayMl, lastFeed, minsSinceLast, add, update, remove }
+  return { signedIn, feeds, todayFeeds, todayMl, lastFeed, lastMeasured, minsSinceLast, add, update, remove }
 }
