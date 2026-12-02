@@ -408,6 +408,15 @@ export interface ScheduleSlot {
   title: string
   detail: string
   /**
+   * Set on a moment that happens every *second* day: a date (`YYYY-MM-DD`)
+   * on which it does happen. Absent means every day.
+   *
+   * A date rather than an odd/even flag, because "which day" has to mean a
+   * real day to the caregiver — the editor offers *today* or *tomorrow* and
+   * stores whichever was picked. See `occursOn`.
+   */
+  alternateFrom?: string
+  /**
    * The i18n moment this slot's words come from, when the app wrote them.
    *
    * `title` and `detail` are stored as *text*, which is right for "Dad's turn"
@@ -529,8 +538,36 @@ export interface DayTemplate {
   id: DayTemplateId
   /** Exclusive upper age bound in months; `999` = open-ended. */
   upperMonths: number
-  slots: { time: string; type: DayActivity; mins: number; moment: MomentKey }[]
+  slots: {
+    time: string
+    type: DayActivity
+    mins: number
+    moment: MomentKey
+    /** Happens every second day rather than every day. See `ScheduleSlot.alternateFrom`. */
+    alternate?: true
+  }[]
 }
+
+/**
+ * The day a built-in every-other-day moment counts from. Arbitrary — which of
+ * the two days is "on" is the family's, and `/schedule` flips it — but fixed,
+ * so the built-in day does not change its mind between two visits.
+ */
+export const ALTERNATE_EPOCH = '2026-01-01'
+
+/**
+ * The newborn day as it was before it was cut down to feeds and sleeps, as
+ * `time|type|mins` per slot. Kept only so the store can recognise a saved copy
+ * nobody edited and replace it — see the v2 migration in `store.ts`.
+ */
+export const LEGACY_NEWBORN_SIGNATURE = [
+  '09:00|feed|30', '09:35|care|15', '09:52|tummy|5', '10:00|sleep|150',
+  '12:30|feed|30', '13:05|play|15', '13:22|tummy|5', '13:30|sleep|150',
+  '16:00|feed|30', '16:35|play|15', '16:52|tummy|5', '17:00|sleep|75',
+  '18:15|care|20', '18:40|wind|15', '19:00|feed|30', '19:35|sleep|175',
+  '22:30|feed|25', '23:00|sleep|180', '02:00|feed|25', '02:30|sleep|180',
+  '05:30|feed|25', '05:55|sleep|185',
+].join(',')
 
 /**
  * One realistic sample day per age band, birth to three years and beyond, each
@@ -560,9 +597,10 @@ export interface DayTemplate {
  *
  * **The newborn day is the one exception, on purpose.** It is not the middle of
  * the published ranges: it is this family's own rhythm — a feed every three and
- * a half hours from the 19:00 bedtime feed. That is seven feeds a day rather
- * than 8–12, three daytime naps rather than 4–5, and sleep windows adding up to
- * about 18 h rather than 14–17. The windows are room to sleep in, not a total
+ * a half hours from the 19:00 bedtime feed, sleep between them, and a bath
+ * every second evening. That is seven feeds a day rather than 8–12, no planned
+ * awake activity at all, and sleep windows adding up to about 20 h rather than
+ * 14–17. The windows are room to sleep in, not a total
  * to reach; the feeding and sleep topics still state the published ranges.
  */
 export const dayTemplates: DayTemplate[] = [
@@ -571,31 +609,30 @@ export const dayTemplates: DayTemplate[] = [
     // bedtime feed: 19:00, 22:30, 02:00, 05:30, 09:00, 12:30, 16:00. Seven
     // feeds of 3.5 h come to 24.5 h, so the last gap of the day (16:00 → 19:00)
     // is three hours — that is what keeps the same clock every day instead of
-    // sliding half an hour later each night. Each feed is followed by a short
-    // awake window (45–60 min with the feed) and sleep until the next one.
+    // sliding half an hour later each night.
+    //
+    // **Feeds and sleeps, and nothing else.** That is what this family's
+    // newborn day actually holds: she eats, she sleeps until the next feed,
+    // and every second evening she has a bath. The nappy, tummy-time, cuddle
+    // and wind-down moments the day used to carry were the literature's
+    // idea of a newborn's awake window; here they made the dashboard
+    // announce an activity nobody was doing.
     id: 'newborn',
     upperMonths: 2,
     slots: [
       { time: '09:00', type: 'feed', mins: 30, moment: 'feedWake' },
-      { time: '09:35', type: 'care', mins: 15, moment: 'nappyDress' },
-      { time: '09:52', type: 'tummy', mins: 5, moment: 'tummyFirst' },
-      { time: '10:00', type: 'sleep', mins: 150, moment: 'napFirst' },
+      { time: '09:30', type: 'sleep', mins: 180, moment: 'napFirst' },
       { time: '12:30', type: 'feed', mins: 30, moment: 'feedMidday' },
-      { time: '13:05', type: 'play', mins: 15, moment: 'faceToFace' },
-      { time: '13:22', type: 'tummy', mins: 5, moment: 'tummySecond' },
-      { time: '13:30', type: 'sleep', mins: 150, moment: 'napLong' },
+      { time: '13:00', type: 'sleep', mins: 180, moment: 'napLong' },
       { time: '16:00', type: 'feed', mins: 30, moment: 'feedAfternoon' },
-      { time: '16:35', type: 'play', mins: 15, moment: 'cuddleChat' },
-      { time: '16:52', type: 'tummy', mins: 5, moment: 'tummyThird' },
-      { time: '17:00', type: 'sleep', mins: 75, moment: 'napThird' },
-      { time: '18:15', type: 'care', mins: 20, moment: 'bathTopTail' },
-      { time: '18:40', type: 'wind', mins: 15, moment: 'windDownNight' },
+      { time: '16:30', type: 'sleep', mins: 120, moment: 'napThird' },
+      { time: '18:35', type: 'care', mins: 20, moment: 'bathTopTail', alternate: true },
       { time: '19:00', type: 'feed', mins: 30, moment: 'feedBedtime' },
-      { time: '19:35', type: 'sleep', mins: 175, moment: 'nightSleep' },
+      { time: '19:30', type: 'sleep', mins: 180, moment: 'nightSleep' },
       { time: '22:30', type: 'feed', mins: 25, moment: 'feedNight' },
-      { time: '23:00', type: 'sleep', mins: 180, moment: 'nightSleepAgain' },
+      { time: '22:55', type: 'sleep', mins: 185, moment: 'nightSleepAgain' },
       { time: '02:00', type: 'feed', mins: 25, moment: 'feedNight' },
-      { time: '02:30', type: 'sleep', mins: 180, moment: 'nightSleepAgain' },
+      { time: '02:25', type: 'sleep', mins: 185, moment: 'nightSleepAgain' },
       { time: '05:30', type: 'feed', mins: 25, moment: 'feedEarlyHours' },
       { time: '05:55', type: 'sleep', mins: 185, moment: 'nightSleepAgain' },
     ],

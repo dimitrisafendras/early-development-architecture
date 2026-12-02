@@ -1,6 +1,12 @@
 import { useMemo } from 'react'
 import type { ScheduleSlot } from '../data'
-import { cycleStart, shiftScheduleToLog, type DayShift, type LoggedMoment } from './schedule'
+import {
+  cycleStart,
+  occursOn,
+  shiftScheduleToLog,
+  type DayShift,
+  type LoggedMoment,
+} from './schedule'
 import { useBabies } from './useBabies'
 import { useFeedLog } from './useFeedLog'
 import { useSchedule } from './useSchedule'
@@ -20,7 +26,7 @@ import { useTummyTracker } from './useTummyTracker'
  * and never sees this, so a shifted time can not be saved back into a program.
  */
 export function useLiveSchedule(now: Date): { schedule: ScheduleSlot[]; shift: DayShift | null } {
-  const plan = useSchedule()
+  const program = useSchedule()
   const { currentBaby } = useBabies()
   const babyId = currentBaby?.id ?? null
   const householdId = currentBaby?.household_id ?? null
@@ -51,6 +57,12 @@ export function useLiveSchedule(now: Date): { schedule: ScheduleSlot[]; shift: D
   // does — and at no other tick of the clock, apart from a log dated in the
   // future coming due.
   const cycle = cycleStart(now).getTime()
+  // Today's share of the program: a bath every other day is on the timeline
+  // on its days and absent on the others, rather than shown and ignored.
+  const plan = useMemo(() => {
+    const day = new Date(cycle)
+    return program.some((s) => !occursOn(s, day)) ? program.filter((s) => occursOn(s, day)) : program
+  }, [program, cycle])
   const minute = Math.floor(now.getTime() / 60_000)
   const due = (key: string | null) => {
     if (!key) return false

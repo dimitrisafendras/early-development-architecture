@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { todayKey } from './lib/schedule'
-import type { ScheduleSlot } from './data'
+import { ALTERNATE_EPOCH, LEGACY_NEWBORN_SIGNATURE, dayTemplates, type ScheduleSlot } from './data'
 
 export type LatencyMode = 'optimal' | 'delayed' | 'none'
 
@@ -226,7 +226,7 @@ export const useAppStore = create<AppState>()(
        * 0 months, which is the only reading that keeps it in effect rather than
        * silently discarding work.
        */
-      version: 1,
+      version: 2,
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as Record<string, unknown>
         if (version === 0 && Array.isArray(state.customSchedule) && state.customSchedule.length) {
@@ -235,6 +235,36 @@ export const useAppStore = create<AppState>()(
           ]
         }
         delete state.customSchedule
+        /**
+         * v2 cut the newborn day down to feeds and sleeps with a bath every
+         * other day. "Create all nine" had already saved the old one into
+         * the store, where a changed template can not reach it — so a saved
+         * program that is still that day slot for slot, i.e. one nobody
+         * edited, is replaced. A single changed time or length makes it the
+         * caregiver's own and it is left alone. Titles are left empty: the
+         * `moment` key re-resolves them in the app's language on every read.
+         */
+        if (version < 2 && Array.isArray(state.customSchedules)) {
+          const newborn = dayTemplates.find((d) => d.id === 'newborn')
+          state.customSchedules = (state.customSchedules as AgeSchedule[]).map((program) => {
+            const signature = (program.slots ?? [])
+              .map((s) => `${s.time}|${s.type}|${s.mins}`)
+              .join(',')
+            if (!newborn || signature !== LEGACY_NEWBORN_SIGNATURE) return program
+            return {
+              ...program,
+              slots: newborn.slots.map((s) => ({
+                time: s.time,
+                type: s.type,
+                mins: s.mins,
+                title: '',
+                detail: '',
+                moment: s.moment,
+                ...(s.alternate ? { alternateFrom: ALTERNATE_EPOCH } : null),
+              })),
+            }
+          })
+        }
         return state
       },
       // Theming + language choices, checklist history, and the hub card order

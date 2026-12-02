@@ -370,6 +370,9 @@ test('the plan governs the console, and the age guidance judges the plan', async
   await page.goto('schedule')
   await hideOverlays(page)
   await page.getByRole('button', { name: /Create all nine/ }).click()
+  // The second program: the newborn day is feeds and sleeps only, so it plans
+  // no movement and there is nothing there for the guidance to judge.
+  await page.getByRole('radio').nth(1).click()
   await expect(page.getByText(/the guidance at this age is \d+ min/)).toBeVisible()
 })
 
@@ -839,6 +842,11 @@ test('opening a picker does not move the row it sits in', async ({ page }) => {
   await seedStore(page, {})
   await page.goto('sleep')
   await hideOverlays(page)
+  // Settle first. On a busy machine the first measurement was taken while the
+  // page above the field was still reflowing (28px, one line of text — most
+  // likely the web font arriving), and the test then blamed the picker for a
+  // move that had nothing to do with it.
+  await page.evaluate(() => document.fonts.ready)
 
   // Layout-relative, never viewport-relative: opening a popover can scroll the
   // page on a phone, which moves every `getBoundingClientRect().y` on it and
@@ -851,7 +859,14 @@ test('opening a picker does not move the row it sits in', async ({ page }) => {
       return { row: row.offsetHeight, wrapper: wrapper.offsetHeight, fieldTop: field.offsetTop }
     })
 
-  const before = await box()
+  let before = await box()
+  await expect(async () => {
+    await page.waitForTimeout(150)
+    const again = await box()
+    const settled = JSON.stringify(again) === JSON.stringify(before)
+    before = again
+    expect(settled).toBe(true)
+  }).toPass()
   await page.locator('#sleep-start').click()
   await expect(page.locator('[data-slot="popover-content"]')).toBeVisible()
   expect(await box(), 'the field row changed size when the picker opened').toEqual(before)
