@@ -66,6 +66,10 @@ interface AppState {
   /** Desktop sidebar collapsed to an icon rail. Defaults to collapsed so the
    *  page gets the width; expanded state persists across sessions. */
   navCollapsed: boolean
+  /** The activity the Today page is showing, whose hue the page wears (see
+   *  `data-tool` in `App.tsx`). Null on every other page. Not persisted. */
+  dayTool: string | null
+  setDayTool: (dayTool: string | null) => void
   toggleNav: () => void
   /**
    * Where the Day dashboard puts the day.
@@ -183,6 +187,8 @@ export const useAppStore = create<AppState>()(
       customSchedules: [],
       setCustomSchedules: (list) => set({ customSchedules: sortSchedules(list) }),
       navCollapsed: true,
+      dayTool: null,
+      setDayTool: (dayTool) => set({ dayTool }),
       toggleNav: () => set((state) => ({ navCollapsed: !state.navCollapsed })),
       timelineLayout: 'side',
       setTimelineLayout: (timelineLayout) => set({ timelineLayout }),

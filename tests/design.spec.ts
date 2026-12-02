@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { hideOverlays, hueGap, hueOf, seedStore } from './helpers'
+import { hideOverlays, hueGap, hueOf, seedFeeds, seedStore } from './helpers'
 
 /**
  * The design-system invariants that are cheap to break and expensive to notice:
@@ -876,11 +876,15 @@ test('a tool page wears its activity hue, and gives it back on the way out', asy
   // `/feed` is the cyan a feed is on the Day timeline, `/sleep` the indigo,
   // `/tracker` the lime. The attribute sits on <html> so a portalled picker is
   // tinted too; every other page keeps the palette.
+  //
+  // Reduced motion: the accent now eases between hues over 700 ms, and this
+  // test reads `--primary` the moment the attribute lands.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await seedStore(page, {})
   const primary = () =>
     page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim())
 
-  await page.goto('')
+  await page.goto('wiki')
   await hideOverlays(page)
   await expect(page.locator('html')).not.toHaveAttribute('data-tool', /.+/)
   const palette = await primary()
@@ -901,4 +905,55 @@ test('a tool page wears its activity hue, and gives it back on the way out', asy
   await page.goto('baby')
   await expect(page.locator('html')).not.toHaveAttribute('data-tool', /.+/)
   expect(await primary()).toBe(palette)
+})
+
+test('the Today page wears the hue of the moment it is showing', async ({ page }) => {
+  // The moment card was already the activity's colour; the buttons inside it
+  // and the rest of the page were the palette's. Now the page follows the
+  // moment — and the next one, when the clock or a log moves the day on.
+  await page.clock.install({ time: new Date(2026, 5, 10, 12, 35, 0) })
+  await seedStore(page, {
+    customSchedules: [
+      {
+        id: 'a',
+        fromMonths: 0,
+        slots: [
+          { time: '07:00', type: 'sleep', mins: 300, title: 'Morning sleep', detail: '' },
+          { time: '12:30', type: 'feed', mins: 30, title: 'Midday feed', detail: '' },
+          { time: '13:00', type: 'care', mins: 20, title: 'Bath', detail: '' },
+        ],
+      },
+    ],
+  })
+  await seedFeeds(page, [])
+  await page.goto('')
+  await hideOverlays(page)
+
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute('data-tool', 'feed')
+  // Logging the feed finishes it; the bath is now, and the page says so.
+  await page.getByRole('button', { name: 'Log feed' }).click()
+  await expect(html).toHaveAttribute('data-tool', 'care')
+
+  // And it is given back on the way out.
+  await page.goto('wiki')
+  await expect(html).not.toHaveAttribute('data-tool', /.+/)
+})
+
+test('the accent eases between hues instead of cutting', async ({ page }) => {
+  await seedStore(page, {})
+  await page.goto('wiki')
+  await hideOverlays(page)
+  const primary = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim())
+  const from = await primary()
+  await page.evaluate(() => document.documentElement.setAttribute('data-tool', 'sleep'))
+  await page.waitForTimeout(250)
+  const mid = await primary()
+  await page.waitForTimeout(900)
+  const to = await primary()
+  // Part-way there: neither the hue it left nor the one it is going to.
+  expect(mid).not.toBe(from)
+  expect(mid).not.toBe(to)
+  expect(to).not.toBe(from)
 })

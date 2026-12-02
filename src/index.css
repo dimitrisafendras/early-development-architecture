@@ -318,6 +318,119 @@ section {
   --accent: oklch(0.31 0.06 132);
   --accent-foreground: oklch(0.9 0.09 128);
 }
+/* The kinds with no tool page of their own. They are worn only by the Today
+   page, which takes the hue of the moment it is showing. */
+:root[data-palette][data-tool='meal'] {
+  --primary: oklch(0.5 0.15 50);
+  --primary-foreground: oklch(0.985 0.01 50);
+  --ring: oklch(0.5 0.15 50);
+  --accent: oklch(0.95 0.04 50);
+  --accent-foreground: oklch(0.42 0.128 50);
+}
+:root[data-palette][data-theme='dark'][data-tool='meal'] {
+  --primary: oklch(0.8 0.15 50);
+  --primary-foreground: oklch(0.23 0.06 50);
+  --ring: oklch(0.8 0.15 50);
+  --accent: oklch(0.31 0.06 50);
+  --accent-foreground: oklch(0.89 0.07 50);
+}
+:root[data-palette][data-tool='play'] {
+  --primary: oklch(0.5 0.11 90);
+  --primary-foreground: oklch(0.985 0.01 90);
+  --ring: oklch(0.5 0.11 90);
+  --accent: oklch(0.95 0.04 90);
+  --accent-foreground: oklch(0.42 0.093 90);
+}
+:root[data-palette][data-theme='dark'][data-tool='play'] {
+  --primary: oklch(0.8 0.16 90);
+  --primary-foreground: oklch(0.23 0.06 90);
+  --ring: oklch(0.8 0.16 90);
+  --accent: oklch(0.31 0.06 90);
+  --accent-foreground: oklch(0.89 0.07 90);
+}
+:root[data-palette][data-tool='care'] {
+  --primary: oklch(0.5 0.09 182);
+  --primary-foreground: oklch(0.985 0.01 182);
+  --ring: oklch(0.5 0.09 182);
+  --accent: oklch(0.95 0.04 182);
+  --accent-foreground: oklch(0.42 0.076 182);
+}
+:root[data-palette][data-theme='dark'][data-tool='care'] {
+  --primary: oklch(0.8 0.12 182);
+  --primary-foreground: oklch(0.23 0.06 182);
+  --ring: oklch(0.8 0.12 182);
+  --accent: oklch(0.31 0.06 182);
+  --accent-foreground: oklch(0.89 0.07 182);
+}
+:root[data-palette][data-tool='wind'] {
+  --primary: oklch(0.5 0.2 322);
+  --primary-foreground: oklch(0.985 0.01 322);
+  --ring: oklch(0.5 0.2 322);
+  --accent: oklch(0.95 0.04 322);
+  --accent-foreground: oklch(0.42 0.17 322);
+}
+:root[data-palette][data-theme='dark'][data-tool='wind'] {
+  --primary: oklch(0.8 0.17 322);
+  --primary-foreground: oklch(0.23 0.06 322);
+  --ring: oklch(0.8 0.17 322);
+  --accent: oklch(0.31 0.06 322);
+  --accent-foreground: oklch(0.89 0.07 322);
+}
+:root[data-palette][data-tool='active'] {
+  --primary: oklch(0.5 0.19 355);
+  --primary-foreground: oklch(0.985 0.01 355);
+  --ring: oklch(0.5 0.19 355);
+  --accent: oklch(0.95 0.04 355);
+  --accent-foreground: oklch(0.42 0.162 355);
+}
+:root[data-palette][data-theme='dark'][data-tool='active'] {
+  --primary: oklch(0.8 0.14 355);
+  --primary-foreground: oklch(0.23 0.06 355);
+  --ring: oklch(0.8 0.14 355);
+  --accent: oklch(0.31 0.06 355);
+  --accent-foreground: oklch(0.89 0.07 355);
+}
+
+/* The accent roles as typed colours, so a change of `data-tool` can *animate*:
+   an unregistered custom property flips, a registered `<color>` interpolates.
+   The Today page changes hue whenever the moment does — a feed logged, a nap
+   started — and a hard cut there reads as the page reloading. Colour only, and
+   not at all for someone who asked for less motion. */
+@property --primary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: oklch(0.5 0.1 250);
+}
+@property --primary-foreground {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: oklch(0.985 0 0);
+}
+@property --ring {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: oklch(0.5 0.1 250);
+}
+@property --accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: oklch(0.95 0.03 250);
+}
+@property --accent-foreground {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: oklch(0.42 0.09 250);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    transition:
+      --primary 700ms ease-in-out,
+      --primary-foreground 700ms ease-in-out,
+      --ring 700ms ease-in-out,
+      --accent 700ms ease-in-out,
+      --accent-foreground 700ms ease-in-out;
+  }
+}
 
 @layer base {
   * {
