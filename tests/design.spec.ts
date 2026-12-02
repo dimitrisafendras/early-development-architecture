@@ -950,14 +950,29 @@ test('the accent eases between hues instead of cutting', async ({ page }) => {
   await seedStore(page, {})
   await page.goto('wiki')
   await hideOverlays(page)
-  const primary = () =>
-    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim())
-  const from = await primary()
-  await page.evaluate(() => document.documentElement.setAttribute('data-tool', 'sleep'))
-  await page.waitForTimeout(250)
-  const mid = await primary()
-  await page.waitForTimeout(900)
-  const to = await primary()
+  // **Read on the transition's own clock, not the wall clock.** This used to
+  // wait 250 ms and read, then 900 ms and read again. On a loaded machine the
+  // first wait and its round trip to the page took longer than the 700 ms the
+  // change lasts, so "part-way" was read after the end. The transition is an
+  // animation the page can hold: stop it at its half-way point and read there.
+  const { from, mid, to, duration } = await page.evaluate(() => {
+    const root = document.documentElement
+    const read = () => getComputedStyle(root).getPropertyValue('--primary').trim()
+    const from = read()
+    root.setAttribute('data-tool', 'sleep')
+    // `getAnimations` brings the style up to date, which is what starts it.
+    const transition = root
+      .getAnimations()
+      .find((a) => a instanceof CSSTransition && a.transitionProperty === '--primary')
+    if (!transition) return { from, mid: read(), to: read(), duration: 0 }
+    const duration = Number(transition.effect?.getComputedTiming().duration ?? 0)
+    transition.pause()
+    transition.currentTime = duration / 2
+    const mid = read()
+    transition.finish()
+    return { from, mid, to: read(), duration }
+  })
+  expect(duration, 'the accent has no transition').toBeGreaterThanOrEqual(300)
   // Part-way there: neither the hue it left nor the one it is going to.
   expect(mid).not.toBe(from)
   expect(mid).not.toBe(to)
