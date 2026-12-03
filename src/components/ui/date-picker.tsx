@@ -78,7 +78,7 @@ function DatePicker({
         </span>
         <CalendarDays className="size-4 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-3">
+      <PopoverContent keepInView align="start" className="w-auto p-3">
         <Calendar
           autoFocus
           value={value}

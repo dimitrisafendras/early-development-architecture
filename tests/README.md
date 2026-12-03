@@ -67,6 +67,10 @@ four tiles are short and the clock time in a tile is not cut. A third holds
 the phone to its promise: on a 360x640 screen "Log feed", "Start sleep" and
 "Start session" are above the tab bar with no scroll.
 
+One is about the clock dial on a phone: at 360x640, and on the same phone on
+its side, the open popup is fully on the screen, it does not scroll, and OK can
+be pressed (nothing is over it).
+
 ### `export.spec.ts` — the printable report
 Preview content and cover figures; the document is a light sheet while the app
 around it stays dark. Then the assertions that are invisible on screen and were

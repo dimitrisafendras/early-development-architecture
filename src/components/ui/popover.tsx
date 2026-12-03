@@ -17,12 +17,27 @@ function PopoverContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
+  keepInView = false,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset"
-  >) {
+  > & {
+    /**
+     * For a popup that can be taller than the room on either side of its
+     * trigger — the clock dial, the calendar.
+     *
+     * By default a popup that does not fit below flips above, and one that
+     * fits on neither side is put where the overflow is smallest: on a phone
+     * the dial lost its top row or its OK button off the screen. With this the
+     * popup stays on its side and slides along it until it is inside the
+     * viewport, over its trigger if it has to. On a screen shorter than the
+     * popup itself (a phone on its side) it is capped at the viewport and
+     * scrolls inside.
+     */
+    keepInView?: boolean
+  }) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
@@ -30,6 +45,7 @@ function PopoverContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        collisionAvoidance={keepInView ? { side: "shift" } : undefined}
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup
@@ -38,6 +54,7 @@ function PopoverContent({
             // `max-w-[calc(100vw-1.5rem)]` keeps the popup inside a narrow
             // phone viewport even when a consumer overrides the width.
             "z-50 flex w-72 max-w-[calc(100vw-1.5rem)] origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            keepInView && "max-h-(--available-height) overflow-y-auto overscroll-contain",
             className
           )}
           {...props}
