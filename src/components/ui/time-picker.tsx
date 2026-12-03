@@ -191,7 +191,17 @@ function TimeClock({
     )
 
   return (
-    <div data-slot="time-clock" className={cn('flex w-64 max-w-full flex-col gap-3', className)}>
+    <div
+      data-slot="time-clock"
+      className={cn(
+        'flex w-64 max-w-full flex-col gap-3',
+        // On a short screen the readout and the buttons stand beside the dial:
+        // stacked, the dial alone is most of a phone held on its side, and OK
+        // was below the screen.
+        'short:grid short:w-auto short:grid-cols-[auto_14rem] short:grid-rows-[auto_1fr] short:gap-x-4',
+        className,
+      )}
+    >
       <div className="flex items-center justify-center gap-1">
         <button
           type="button"
@@ -262,7 +272,7 @@ function TimeClock({
           dragging.current = false
         }}
         // `touch-none`: a drag round the dial must not scroll the page under it.
-        className="relative aspect-square w-full cursor-pointer touch-none rounded-full bg-muted select-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="relative aspect-square w-full cursor-pointer touch-none rounded-full bg-muted select-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none short:col-start-2 short:row-span-2 short:row-start-1"
       >
         <svg aria-hidden viewBox={`0 0 ${DIAL} ${DIAL}`} className="absolute inset-0 size-full text-primary">
           <line x1={CENTRE} y1={CENTRE} x2={hand.x} y2={hand.y} stroke="currentColor" strokeWidth={2} />
@@ -287,7 +297,7 @@ function TimeClock({
         ))}
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 short:col-start-1 short:row-start-2 short:self-end">
         {!hideQuickPick && (
           <Button
             type="button"
@@ -359,7 +369,7 @@ function TimePicker({
         </span>
         <Clock className="size-4 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-3">
+      <PopoverContent keepInView align="start" className="w-auto p-3">
         <TimeClock
           value={value}
           onConfirm={(next) => {

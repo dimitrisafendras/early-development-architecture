@@ -588,6 +588,8 @@ export function ComponentsSection() {
               A clock dial, as on Android, rather than the browser's own control: one touch for the hour,
               one for the minute, and a drag reaches any minute. Nothing is committed until OK. The dial
               follows the locale's clock — two rings on a 24-hour clock, one ring and AM/PM on a 12-hour one.
+              The popup stays on the screen: it slides over its field when there is no room under it, and
+              on a phone held on its side the readout and the buttons stand beside the dial.
             </p>
             <div className="flex flex-wrap items-start gap-6">
               <div className="w-56 space-y-4">

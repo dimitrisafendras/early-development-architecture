@@ -262,6 +262,54 @@ test('an untouched time field follows the clock, a picked one stays put', async 
   await expect(time).toContainText('08:20')
 })
 
+test('on a phone the whole clock is on the screen, and OK can be pressed', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the phone layout')
+  // The dial with its offsets is 450px tall. On a phone neither the room above
+  // the time field nor the room below it holds that, and the popup was put
+  // where it overflowed least: its first row above the screen, or its OK
+  // button below it. The second size is the same phone on its side, where the
+  // stacked dial is taller than the screen itself.
+  await seedStore(page, {})
+  await seedFeeds(page, [])
+  for (const size of [
+    { width: 360, height: 640 },
+    { width: 740, height: 360 },
+  ]) {
+    await page.setViewportSize(size)
+    await page.goto('feed')
+    const time = page.locator('#f-when-time')
+    await time.click()
+    const popup = page.locator('[data-slot="popover-content"]')
+    const ok = popup.getByRole('button', { name: 'OK' })
+    await expect(ok).toBeVisible()
+    // Polled: the popup opens with a 100 ms zoom, which moves its edges.
+    await expect
+      .poll(
+        () =>
+          popup.evaluate((el) => {
+            const inView = (node: Element) => {
+              const r = node.getBoundingClientRect()
+              return r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth
+            }
+            const done = [...el.querySelectorAll('button')].find((b) => b.textContent === 'OK')!
+            const r = done.getBoundingClientRect()
+            return {
+              popup: inView(el),
+              firstRow: inView(el.querySelector('button')!),
+              dial: inView(el.querySelector('[role="slider"]')!),
+              // No `hideOverlays` here: the tab bar must not be over the button.
+              pressable: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === done,
+              scrolls: el.scrollHeight > el.clientHeight,
+            }
+          }),
+        { message: `${size.width}x${size.height}` },
+      )
+      .toEqual({ popup: true, firstRow: true, dial: true, pressable: true, scrolls: false })
+    await pickHour(page, 8)
+    await expect(time).toContainText('08:')
+  }
+})
+
 test('with nothing logged, the next feed is the next planned one', async ({ page }) => {
   await seedStore(page, {})
   await seedFeeds(page, [])

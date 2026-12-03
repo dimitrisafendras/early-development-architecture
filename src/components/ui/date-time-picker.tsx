@@ -127,7 +127,7 @@ function DateTimePicker({
           </span>
           <CalendarDays className="size-4 shrink-0 text-muted-foreground" />
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-auto p-3">
+        <PopoverContent keepInView align="start" className="w-auto p-3">
           <Calendar
             autoFocus
             value={parts?.date}
@@ -162,8 +162,8 @@ function DateTimePicker({
           </span>
           <Clock className="size-4 shrink-0 text-muted-foreground" />
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-auto p-3">
-          <div className="flex w-64 max-w-full flex-wrap gap-1.5 border-b border-border pb-3">
+        <PopoverContent keepInView align="end" className="w-auto p-3">
+          <div className="flex w-64 max-w-full flex-wrap gap-1.5 border-b border-border pb-3 short:w-full">
             {offsets.map((o) => (
               <button
                 key={o.minutes}
