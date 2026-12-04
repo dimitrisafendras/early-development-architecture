@@ -16,6 +16,7 @@ import { NumberInput } from '@/components/ui/number-input'
 import { Label } from '@/components/ui/label'
 import { useBabies } from '../lib/useBabies'
 import { useFeedLog, type FeedEntry } from '../lib/useFeedLog'
+import { FEED_RANGE_DAYS, feedAverages, type FeedRange } from '../lib/feedStats'
 import { useFieldLabels } from '../lib/useFieldLabels'
 import { bandIndex, formatDuration, nextFeedOf, todayKey } from '../lib/schedule'
 import { useSchedule } from '../lib/useSchedule'
@@ -37,7 +38,7 @@ export default function FeedLog() {
   const { currentBaby } = useBabies()
   const locale = useDateLocale()
   const baby = useBabyAge()
-  const feed = useFeedLog(currentBaby?.id ?? null, currentBaby?.household_id ?? null)
+  const feed = useFeedLog(currentBaby?.id ?? null, currentBaby?.household_id ?? null, FEED_RANGE_DAYS.month)
 
   const sinceText =
     feed.minsSinceLast == null
@@ -72,23 +73,13 @@ export default function FeedLog() {
   const guideAmount = band != null ? t.feeding.rows[band].amount : null
   const feedsRange = band != null ? feedingRows[band].feedsPerDay : null
 
-  // Last 7 days of volume + feed count, oldest → newest, for the week chart.
-  const week = (() => {
-    const days: { key: string; ml: number; count: number }[] = []
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date()
-      d.setDate(d.getDate() - i)
-      days.push({ key: todayKey(d), ml: 0, count: 0 })
-    }
-    for (const f of feed.feeds) {
-      const bucket = days.find((d) => d.key === todayKey(new Date(f.fed_at)))
-      if (bucket) {
-        bucket.ml += f.amount_ml ?? 0
-        bucket.count += 1
-      }
-    }
-    return days
-  })()
+  // The averages card: per-day totals for the chosen period and the averages
+  // over them. The period is a view of this card only — the tiles above are
+  // today's whichever is chosen.
+  const [range, setRange] = useState<FeedRange>('week')
+  const stats = feedAverages(feed.feeds, range, now)
+  const round = (n: number | null, digits = 0) =>
+    n == null ? tf.never : n.toLocaleString(locale, { maximumFractionDigits: digits })
 
   const historyCard = (
     <WidgetCard
@@ -183,15 +174,59 @@ export default function FeedLog() {
         feed.feeds.length > 0 ? (
           <WidgetSplit>
             {historyCard}
-            <WidgetCard icon={<Milk />} title={t.tracker.weekTitle}>
+            <WidgetCard icon={<Milk />} title={tf.averagesTitle} contentClassName="flex flex-col gap-4">
+              <SegmentedGroup
+                ariaLabel={tf.rangeLabel}
+                value={range}
+                onValueChange={setRange}
+                options={[
+                  { value: 'week', label: tf.rangeWeek },
+                  { value: 'month', label: tf.rangeMonth },
+                ]}
+              />
+              <dl id="feed-averages" className="grid grid-cols-3 gap-3">
+                {(
+                  [
+                    [tf.avgPerDay, round(stats.mlPerDay), tf.mlShort],
+                    [tf.avgFeedsPerDay, round(stats.feedsPerDay, 1), null],
+                    [tf.avgPerFeed, round(stats.mlPerFeed), tf.mlShort],
+                  ] as const
+                ).map(([label, value, unit]) => (
+                  <div key={label} className="flex flex-col gap-0.5">
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="font-heading text-xl font-semibold tabular-nums text-foreground">
+                      {value}
+                      {unit && value !== tf.never && (
+                        <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span>
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
               <FeedWeekChart
                 tool="feed"
-                labels={week.map((d) => formatDateKey(d.key, locale, { weekday: 'short' }))}
-                ml={week.map((d) => Math.round(d.ml))}
-                counts={week.map((d) => d.count)}
+                labels={stats.days.map((d) =>
+                  formatDateKey(d.key, locale, range === 'week' ? { weekday: 'short' } : { day: 'numeric', month: 'short' }),
+                )}
+                ml={stats.days.map((d) => Math.round(d.ml))}
+                counts={stats.days.map((d) => d.count)}
                 mlLabel={tf.mlShort}
                 feedsLabel={tf.progressFeeds}
+                average={
+                  stats.mlPerDay != null && !stats.todayOnly
+                    ? { value: Math.round(stats.mlPerDay), label: tf.avgLine }
+                    : undefined
+                }
               />
+              <p className="text-xs text-muted-foreground">
+                {stats.basisDays === 0
+                  ? tf.avgNone
+                  : stats.todayOnly
+                    ? tf.avgBasisToday
+                    : stats.basisDays === 1
+                      ? tf.avgBasisOne
+                      : tf.avgBasisMany.replace('{n}', `${stats.basisDays}`)}
+              </p>
             </WidgetCard>
           </WidgetSplit>
         ) : (

@@ -282,6 +282,7 @@ export function FeedWeekChart({
   counts,
   mlLabel,
   feedsLabel,
+  average,
   scheme,
   tool,
 }: {
@@ -290,11 +291,15 @@ export function FeedWeekChart({
   counts: number[]
   mlLabel: string
   feedsLabel: string
+  /** The average volume per day, drawn as a dashed line across the bars. */
+  average?: { value: number; label: string }
   scheme?: ChartScheme
   /** The tool page this chart sits on, if any — see `ChartTool`. */
   tool?: ChartTool
 }) {
   const c = useChartColors(scheme, tool)
+  // Thirty days of points and rounded bars are noise; seven are not.
+  const dense = labels.length > 14
   return (
     <div style={{ position: 'relative', height: 240 }}>
       <Bar
@@ -309,17 +314,33 @@ export function FeedWeekChart({
                 yAxisID: 'y1',
                 borderColor: c.neutral,
                 borderWidth: 2,
-                pointRadius: 3,
+                pointRadius: dense ? 0 : 3,
                 pointBackgroundColor: c.neutral,
                 tension: 0.35,
                 fill: false,
               },
+              ...(average
+                ? [
+                    {
+                      type: 'line' as const,
+                      label: average.label,
+                      data: labels.map(() => average.value),
+                      yAxisID: 'y',
+                      borderColor: c.text,
+                      borderWidth: 1.5,
+                      borderDash: [6, 4],
+                      pointRadius: 0,
+                      pointHitRadius: 0,
+                      fill: false,
+                    },
+                  ]
+                : []),
               {
                 type: 'bar' as const,
                 label: mlLabel,
                 data: ml,
                 backgroundColor: c.primary,
-                borderRadius: 6,
+                borderRadius: dense ? 3 : 6,
                 maxBarThickness: 42,
                 yAxisID: 'y',
               },
@@ -344,7 +365,7 @@ export function FeedWeekChart({
               ticks: { stepSize: 1, precision: 0, color: c.text },
               grid: { drawOnChartArea: false },
             },
-            x: { ticks: { color: c.text }, grid: { color: c.grid } },
+            x: { ticks: { color: c.text, maxRotation: 0, autoSkipPadding: 12 }, grid: { color: c.grid } },
           },
           plugins: { legend: { position: 'top', labels: { font: { size: 11 }, color: c.text } } },
         }}

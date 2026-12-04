@@ -40,9 +40,9 @@ function localForBaby(babyId: string | null): FeedEntry[] {
 function saveLocal(list: FeedEntry[]) {
   localStorage.setItem(LOCAL_KEY, JSON.stringify(list))
 }
-function sevenDaysAgoISO(): string {
+function daysAgoISO(days: number): string {
   const d = new Date()
-  d.setDate(d.getDate() - 6)
+  d.setDate(d.getDate() - (days - 1))
   d.setHours(0, 0, 0, 0)
   return d.toISOString()
 }
@@ -57,10 +57,12 @@ export interface AddFeedInput {
 
 /**
  * Feed log for the current baby. Local-first (works signed out via
- * localStorage); syncs to `feed_logs` when signed in. Returns the last 7 days,
- * newest first, plus today's subset for the totals.
+ * localStorage); syncs to `feed_logs` when signed in. Returns the last `days`
+ * calendar days (today included), newest first, plus today's subset for the
+ * totals. Seven is what every reader needs but `/feed`, whose month view asks
+ * for thirty.
  */
-export function useFeedLog(babyId: string | null, householdId: string | null) {
+export function useFeedLog(babyId: string | null, householdId: string | null, days = 7) {
   const { session } = useSession()
   const signedIn = isSupabaseEnabled && Boolean(session)
   const [feeds, setFeeds] = useState<FeedEntry[]>([])
@@ -77,7 +79,7 @@ export function useFeedLog(babyId: string | null, householdId: string | null) {
       if (request === latestRequest.current) setFeeds(rows)
     }
     if (signedIn) {
-      const rows = await listFeedsSince(sevenDaysAgoISO(), babyId)
+      const rows = await listFeedsSince(daysAgoISO(days), babyId)
       apply(
         rows.map((r: FeedLog) => ({
           id: r.id,
@@ -89,14 +91,14 @@ export function useFeedLog(babyId: string | null, householdId: string | null) {
         })),
       )
     } else {
-      const cutoff = new Date(sevenDaysAgoISO()).getTime()
+      const cutoff = new Date(daysAgoISO(days)).getTime()
       apply(
         localForBaby(babyId)
           .filter((f) => new Date(f.fed_at).getTime() >= cutoff)
           .sort((a, b) => b.fed_at.localeCompare(a.fed_at)),
       )
     }
-  }, [signedIn, babyId])
+  }, [signedIn, babyId, days])
 
   useEffect(() => {
     void refresh().catch(() => {})

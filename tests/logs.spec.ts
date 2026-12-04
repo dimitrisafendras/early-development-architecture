@@ -129,6 +129,36 @@ test.describe('feed log', () => {
     }
   })
 
+  test('the averages cover a week or a month, and leave today out', async ({ page }) => {
+    // Two finished days inside the week (300 ml in two feeds, 200 ml in one),
+    // one only the month reaches (400 ml in two), and today's 120 ml, which
+    // counts for nothing until the day is over.
+    await seedFeeds(page, [
+      { id: 'f1', fed_at: todayAt(9, 44), method: 'bottle', amount_ml: 120, minutes: null, note: null },
+      { id: 'a1', fed_at: todayAt(8, 0, -1), method: 'bottle', amount_ml: 100, minutes: null, note: null },
+      { id: 'a2', fed_at: todayAt(14, 0, -1), method: 'bottle', amount_ml: 200, minutes: null, note: null },
+      { id: 'a3', fed_at: todayAt(8, 0, -3), method: 'bottle', amount_ml: 200, minutes: null, note: null },
+      { id: 'a4', fed_at: todayAt(8, 0, -20), method: 'bottle', amount_ml: 150, minutes: null, note: null },
+      { id: 'a5', fed_at: todayAt(14, 0, -20), method: 'bottle', amount_ml: 250, minutes: null, note: null },
+    ])
+    await page.goto('feed')
+    await hideOverlays(page)
+    const averages = page.locator('#feed-averages')
+    // Week: 500 ml and 3 feeds over 2 days.
+    await expect(averages).toContainText('250ml')
+    await expect(averages).toContainText('1.5')
+    await expect(averages).toContainText('167ml')
+    await expect(page.getByText('Average of the 2 days with feeds logged.', { exact: false })).toBeVisible()
+
+    // Month: 900 ml and 5 feeds over 3 days.
+    await page.getByRole('radio', { name: 'Month' }).click()
+    await expect(averages).toContainText('300ml')
+    await expect(averages).toContainText('1.7')
+    await expect(averages).toContainText('180ml')
+    // The history reaches as far back as the month does.
+    await expect(page.locator('#feed-history li')).toHaveCount(6)
+  })
+
   test('the editor offers a full date and time, not a bare clock', async ({ page }) => {
     await page.goto('feed')
     await hideOverlays(page)

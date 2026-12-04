@@ -67,6 +67,10 @@ four tiles are short and the clock time in a tile is not cut. A third holds
 the phone to its promise: on a 360x640 screen "Log feed", "Start sleep" and
 "Start session" are above the tab bar with no scroll.
 
+One is about the averages card: per day, feeds per day and per feed are taken
+over the days that have a feed, today left out, and the Week / Month switch
+changes the period (and the history reaches back as far as the month).
+
 One is about the clock dial on a phone: at 360x640, and on the same phone on
 its side, the open popup is fully on the screen, it does not scroll, and OK can
 be pressed (nothing is over it).
