@@ -6,6 +6,7 @@ import { useNow } from '../lib/useNow'
 import { useBabies } from '../lib/useBabies'
 import { useHousehold } from '../lib/household'
 import { useLiveSchedule } from '../lib/useLiveSchedule'
+import { useTabTitle } from '../lib/useTabTitle'
 import { useTummyTracker } from '../lib/useTummyTracker'
 import { useFeedLog } from '../lib/useFeedLog'
 import { useDailyChecklist } from '../lib/useDailyChecklist'
@@ -52,6 +53,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   // The day as it is running, so a reminder follows the feed that was logged
   // rather than the one that was planned.
   const { schedule } = useLiveSchedule(now)
+  // The tab title counts down to the next moment of this same day.
+  useTabTitle(schedule)
   const tummy = useTummyTracker(currentBabyId, household?.id ?? null)
   const feed = useFeedLog(currentBabyId, household?.id ?? null)
   const checklist = useDailyChecklist()
