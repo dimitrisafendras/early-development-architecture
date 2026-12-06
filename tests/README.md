@@ -131,6 +131,12 @@ background distinct; controls in a row share one height (the scale exists
 because a row was once 36/44/44 on a phone); every tab icon resolves 200 and the
 base path is applied once, not twice.
 
+One runs in a browser set to **Greek** (`test.use({ locale: 'el-GR' })`), which
+the suite's pinned `en-GB` could never see: in a stepper field a dot and a comma
+are both the decimal point. Base UI read the text in the browser's locale, so
+"7.25" was 725 on a Greek phone. It types both, and fills one (a phone's
+keyboard sends the comma in the text, with no key).
+
 `SegmentedGroup` gets three of its own: it is a `radiogroup` with a roving
 tabindex and working arrow keys rather than a row of pressed buttons; its
 **track** carries the control height, so it matches the stepper it stands beside
@@ -214,7 +220,10 @@ started and stopped in the browser comes back from the server after a reload;
 the feed log renders all three row shapes; the family page lists the household,
 both parents and the open invite; the **invited co-parent sees the same two
 children** — the `owner OR member` half of the RLS policy that the owner's own
-session never exercises — **sleep comes back from the server scoped to the child** (the seed gives the two
+session never exercises — **what the other parent logs arrives without a reload**
+(a feed, then its removal; a sleep that starts running on a device that did not
+start it, then ends), **a measurement with a weight alone keeps the last height
+and head** (the placeholder shows the value first, and the saved row has it), **sleep comes back from the server scoped to the child** (the seed gives the two
 children deliberately different nights and nap counts, so the wrong child's sleep
 is a visible number), and the **printable report carries the selected
 child's own logs**, which only a real database can catch: signed out, the filter
@@ -231,6 +240,13 @@ every tracker test calls `ensureStopped` first: one aborted run left a session
 running, and every later test then read a `mm:ss` clock where it expected a
 day's total.
 
+The two live-update tests (`liveSync.ts`) have their own shape. The "other
+device" is a Supabase client in the test process, signed in as the co-parent,
+not a second browser: what is under test is that *this* page hears of a row it
+did not write. And each waits for `liveReady` before it writes — Realtime has no
+history, so a row written before the page's channel is receiving changes is
+never sent, and the test would measure a race. Both delete what they wrote.
+
 ## Deliberately not covered
 
 - **Sign-up and password reset.** They are GoTrue's, they send mail, and the
@@ -241,6 +257,14 @@ day's total.
   baby, so the signed-out suite cannot reach it; it was checked once against a
   mocked API (eight cases: the account wins, an unsaved edit wins, one child's
   programs never reach another). A `signed-in.spec.ts` case for it is owed.
+- **The tummy timer following another device** (`syncRemote`). A session left
+  running on the shared fixture child breaks every tracker test that runs
+  beside it, so there is no committed test; it was checked alone against the
+  local stack (start elsewhere starts it here, stop elsewhere stops it, and a
+  start and stop in quick succession leave no open row).
+- **The read-again when the app comes back to the front.** Headless Chromium
+  does not suspend a socket; the path is the same announcement the tests above
+  use.
 - **Push notifications.** Permission and delivery are the browser's, and the
   app's own half is a stored flag already asserted through the settings panel.
 - **The service worker.** Its caching is what made a stale build run for a week;

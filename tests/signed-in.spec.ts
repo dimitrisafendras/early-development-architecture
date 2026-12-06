@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { createClient } from '@supabase/supabase-js'
 
 import {
   ensureStopped,
@@ -7,6 +8,7 @@ import {
   localSupabase,
   seedStore,
   selectBaby,
+  setNumberInput,
   signIn,
 } from './helpers'
 
@@ -255,6 +257,178 @@ test('the invited co-parent sees the same two children', async ({ page }) => {
   await expect(picker.getByRole('button', { name: FIXTURES.younger })).toBeVisible({ timeout: NET })
   await expect(picker.getByRole('button', { name: FIXTURES.older })).toBeVisible()
 })
+
+test('a feed the other parent logs is on this screen without a reload', async ({
+  page,
+}, testInfo) => {
+  // The reason `liveSync.ts` exists. Each list was read when its page opened
+  // and again only after a change made on *this* device, so what one parent
+  // logged was missing on the other parent's phone until a reload. Nothing
+  // here reloads, navigates or brings the page to the front: the row has to
+  // arrive on its own, and its removal too — a DELETE reaches the page with an
+  // id and nothing else, which is why the page reads the list again rather
+  // than patching it.
+  test.skip(testInfo.project.name !== 'chromium', 'writes to the shared fixture account')
+
+  await signIn(page)
+  await selectBaby(page, FIXTURES.younger)
+  const live = liveReady(page)
+  await page.goto('feed')
+  await hideOverlays(page)
+  const history = page.locator('#feed-history')
+  await expect(history.locator('li').first()).toBeVisible({ timeout: NET })
+  // An amount the seed never writes, so the row cannot be mistaken for one.
+  const amount = '177 ml'
+  await expect(history).not.toContainText(amount)
+  await live
+
+  const partner = await otherParent(FIXTURES.younger)
+  const { data: feed, error } = await partner.client
+    .from('feed_logs')
+    .insert({
+      owner: partner.userId,
+      baby_id: partner.baby.id,
+      household_id: partner.baby.household_id,
+      fed_at: new Date().toISOString(),
+      method: 'bottle',
+      amount_ml: 177,
+    })
+    .select('id')
+    .single()
+  expect(error).toBeNull()
+  try {
+    await expect(history).toContainText(amount, { timeout: NET })
+  } finally {
+    await partner.client.from('feed_logs').delete().eq('id', feed!.id)
+  }
+  await expect(history).not.toContainText(amount, { timeout: NET })
+})
+
+test('a sleep the other parent starts is running here, and ends when they end it', async ({
+  page,
+}, testInfo) => {
+  // The interval case. A sleep in progress is a row with no end, so this is an
+  // INSERT that must turn the console into a running clock on a device that
+  // did not start it, and an UPDATE that must turn it back.
+  test.skip(testInfo.project.name !== 'chromium', 'writes to the shared fixture account')
+
+  await signIn(page)
+  await selectBaby(page, FIXTURES.younger)
+  const live = liveReady(page)
+  await page.goto('sleep')
+  await hideOverlays(page)
+  const start = page.getByRole('button', { name: 'Start sleep' })
+  const stop = page.getByRole('button', { name: 'They woke up' })
+  await expect(start).toBeVisible({ timeout: NET })
+  await live
+
+  const partner = await otherParent(FIXTURES.younger)
+  const { data: sleep, error } = await partner.client
+    .from('sleep_logs')
+    .insert({
+      owner: partner.userId,
+      baby_id: partner.baby.id,
+      household_id: partner.baby.household_id,
+      started_at: new Date(Date.now() - 2 * 60_000).toISOString(),
+    })
+    .select('id')
+    .single()
+  expect(error).toBeNull()
+  try {
+    await expect(stop).toBeVisible({ timeout: NET })
+    await partner.client
+      .from('sleep_logs')
+      .update({ ended_at: new Date().toISOString() })
+      .eq('id', sleep!.id)
+    await expect(start).toBeVisible({ timeout: NET })
+  } finally {
+    await partner.client.from('sleep_logs').delete().eq('id', sleep!.id)
+  }
+})
+
+test('a measurement with a weight alone keeps the last height and head', async ({
+  page,
+}, testInfo) => {
+  // One visit weighs the child and measures nothing else. The row used to be
+  // saved with two holes, which cut the height chart short and left the list
+  // and the report without a height on that day. An empty field now takes the
+  // newest value on or before the date, and shows it first as its placeholder.
+  test.skip(testInfo.project.name !== 'chromium', 'writes to the shared fixture account')
+
+  const partner = await otherParent(FIXTURES.younger)
+  const { data: newest } = await partner.client
+    .from('baby_measurements')
+    .select('height_cm, head_cm')
+    .eq('baby_id', partner.baby.id)
+    .not('height_cm', 'is', null)
+    .order('measured_on', { ascending: false })
+    .limit(1)
+    .single()
+  expect(newest).not.toBeNull()
+
+  await signIn(page)
+  await selectBaby(page, FIXTURES.younger)
+  await expect(page.locator('#m-height')).toHaveAttribute('placeholder', String(newest!.height_cm), {
+    timeout: NET,
+  })
+
+  // A weight no fixture row has, so the new row cannot be mistaken for one.
+  await setNumberInput(page, 'm-weight', 7.77)
+  try {
+    await page.getByRole('button', { name: 'Save measurement' }).click()
+    const row = page.locator('li').filter({ hasText: '7.77 kg' })
+    await expect(row).toBeVisible({ timeout: NET })
+    await expect(row).toContainText(`${newest!.height_cm} cm`)
+    await expect(row).toContainText(`${newest!.head_cm} cm ⌀`)
+  } finally {
+    await partner.client.from('baby_measurements').delete().eq('weight_kg', 7.77)
+  }
+})
+
+/**
+ * The other parent, on "another device": a client of its own, signed in as
+ * the co-parent, that writes to the database directly.
+ *
+ * It does not go through a second browser. What is under test is that *this*
+ * page hears of a row it did not write; how the row was written is the other
+ * tests' subject, and a second UI here would only add its own ways to fail.
+ */
+async function otherParent(babyName: string) {
+  const client = createClient(
+    process.env.VITE_SUPABASE_URL ?? '',
+    process.env.VITE_SUPABASE_ANON_KEY ?? '',
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  )
+  const { data: auth, error: authError } = await client.auth.signInWithPassword(FIXTURES.partner)
+  if (authError || !auth.user) throw authError ?? new Error('The co-parent could not sign in')
+  const { data: baby, error } = await client
+    .from('babies')
+    .select('id, household_id')
+    .eq('name', babyName)
+    .single()
+  if (error || !baby) throw error ?? new Error(`No child named ${babyName}`)
+  return { client, userId: auth.user.id, baby: baby as { id: string; household_id: string } }
+}
+
+/**
+ * Resolves when the page that loads next is receiving database changes.
+ *
+ * A change made before that moment is not sent to this page — Realtime has no
+ * history — so a test that wrote the row as soon as the page rendered would be
+ * measuring whether the socket won a race. The server says so in a frame of
+ * its own, after the join. Call this *before* the `goto`: each full load opens
+ * a new socket.
+ */
+function liveReady(page: import('@playwright/test').Page): Promise<void> {
+  return new Promise((resolve) => {
+    page.on('websocket', (socket) => {
+      if (!socket.url().includes('/realtime/')) return
+      socket.on('framereceived', ({ payload }) => {
+        if (String(payload).includes('Subscribed to PostgreSQL')) resolve()
+      })
+    })
+  })
+}
 
 /** The tracker console — the card the session bar lives in. */
 function consoleCard(page: import('@playwright/test').Page) {

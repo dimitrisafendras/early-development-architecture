@@ -28,7 +28,25 @@ import { controlSizes, type ControlSizeProp } from '@/components/ui/control-size
  *
  * Digits are tabular so the value never jitters while stepping, and `unit`
  * renders the measure inline ("3.4 kg") instead of leaning on the label.
+ *
+ * **A dot and a comma are both the decimal point, on every device.** Base UI
+ * reads the text in the *browser's* locale when it is given none, so on a
+ * phone set to Greek "7.25" was 725 (the dot is the thousands separator
+ * there), and on one set to English "7,25" was 725 — a weight saved a hundred
+ * times too large, with no word about it. The field is pinned to one notation
+ * (`en-US`, no grouping: nothing this app measures needs a thousands
+ * separator) and a typed comma becomes a dot before the field reads it.
  */
+
+/** The default `format`. One object: Base UI formats again when it changes. */
+const PLAIN_NUMBER: Intl.NumberFormatOptions = { useGrouping: false }
+
+/** Commas to dots, and one decimal point at most. */
+function oneDecimalPoint(text: string): string {
+  const dotted = text.replace(/,/g, '.')
+  const first = dotted.indexOf('.')
+  return first === -1 ? dotted : dotted.slice(0, first + 1) + dotted.slice(first + 1).replace(/\./g, '')
+}
 
 /**  The size map is derived from `Input` (`h-11 … sm:h-8`, `text-base md:text-sm`),
    which `Button` and `DatePicker` also follow: a real touch target on phones,
@@ -61,6 +79,9 @@ import { controlSizes, type ControlSizeProp } from '@/components/ui/control-size
    squeeze into an overflow. Give the field a full row (or a `max-w-*`) when you
    want the value comfortable rather than merely readable.
  */
+/** The changes that are a step, as opposed to typed text. */
+const STEP_REASONS: ReadonlySet<string> = new Set(['increment-press', 'decrement-press', 'keyboard', 'wheel'])
+
 const sizes = {
   sm: {
     group: `${controlSizes.sm.height} min-w-[6.5rem] sm:min-w-[5.5rem]`,
@@ -109,6 +130,13 @@ export interface NumberInputProps
    * it is a readout, not a constraint (it never clamps; `floor`/`max` do that).
    */
   indicatorMax?: number
+  /**
+   * Where the caps and the arrow keys start when the field is empty: the
+   * first press shows this value, the next one steps from it. Without it the
+   * first press is 0, which for a weight is seventy presses from an answer.
+   * For a controlled field (`value`).
+   */
+  startFrom?: number
   /** Bottom of the indicator's scale. Defaults to 0; set it when the plausible
    *  range starts far from zero (head circumference, room temperature), or the
    *  bar sits two-thirds full before the first press and barely moves. */
@@ -130,6 +158,9 @@ function NumberInput({
   floor,
   indicatorMax,
   indicatorMin = 0,
+  startFrom,
+  locale = 'en-US',
+  format = PLAIN_NUMBER,
   size = 'md',
   placeholder,
   invalid,
@@ -213,9 +244,14 @@ function NumberInput({
     <NumberField.Root
       id={id}
       data-slot="number-input"
-      onValueChange={(next) => {
-        setTracked(next)
-        onValueChange?.(next !== null && floor !== undefined ? Math.max(floor, next) : next)
+      locale={locale}
+      format={format}
+      onValueChange={(next, details) => {
+        // A step from an empty field starts at `startFrom`, not at zero.
+        const stepped = STEP_REASONS.has(details.reason)
+        const out = value == null && next !== null && startFrom !== undefined && stepped ? startFrom : next
+        setTracked(out)
+        onValueChange?.(out !== null && floor !== undefined ? Math.max(floor, out) : out)
       }}
       {...props}
     >
@@ -249,9 +285,34 @@ function NumberInput({
             'flex min-w-0 flex-1 items-center justify-center gap-1 px-1 font-semibold tracking-tight',
             s.text,
           )}
+          // Both run in the capture phase, so they come before Base UI's own
+          // handlers on the input. A hardware comma key is not a character the
+          // pinned locale allows, so it is replaced here; a comma from a
+          // phone's keyboard has no usable `key` and arrives in the text.
+          onKeyDownCapture={(e) => {
+            const input = e.target as HTMLInputElement
+            if (e.key !== ',' || e.ctrlKey || e.metaKey || e.altKey || input.tagName !== 'INPUT') return
+            e.preventDefault()
+            const start = input.selectionStart ?? input.value.length
+            const end = input.selectionEnd ?? start
+            const kept = input.value.slice(0, start) + input.value.slice(end)
+            if (kept.includes('.')) return
+            input.setRangeText('.', start, end, 'end')
+            input.dispatchEvent(new Event('input', { bubbles: true }))
+          }}
+          onChangeCapture={(e) => {
+            const input = e.target as HTMLInputElement
+            if (input.tagName !== 'INPUT' || !input.value.includes(',')) return
+            const caret = input.selectionStart
+            input.value = oneDecimalPoint(input.value)
+            if (caret !== null) input.setSelectionRange(caret, caret)
+          }}
         >
           <NumberField.Input
             placeholder={placeholder}
+            // Base UI asks for a full keyboard on iOS when no `min` is set,
+            // and this component takes its lower bound as `floor` instead.
+            inputMode={(floor ?? props.min ?? -1) >= 0 ? 'decimal' : undefined}
             className={cn(
               // `h-full`: the whole middle of the field is a click target, not
               // just the 24px line box of the number.

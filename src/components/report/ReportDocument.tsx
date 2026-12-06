@@ -241,10 +241,12 @@ export function ReportDocument({
               <ChartFrame caption={tr.trendWeight}>
                 <GrowthChart
                   scheme="light"
-                  labels={data.measurements.map((m) =>
-                    formatDateKey(m.measured_on, locale, { day: 'numeric', month: 'short' }),
-                  )}
-                  data={data.measurements.map((m) => m.weight_kg)}
+                  // Only the rows that have a weight: a row with a height
+                  // alone would give the line a date and no point.
+                  labels={data.measurements
+                    .filter((m) => m.weight_kg != null)
+                    .map((m) => formatDateKey(m.measured_on, locale, { day: 'numeric', month: 'short' }))}
+                  data={data.measurements.filter((m) => m.weight_kg != null).map((m) => m.weight_kg)}
                   label={tr.colWeight}
                   yTitle="kg"
                 />

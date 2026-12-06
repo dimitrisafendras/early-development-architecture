@@ -9,6 +9,7 @@ import {
   type Baby,
 } from './db'
 import type { Palette } from '../store'
+import { useRemoteChanges } from './liveSync'
 
 const CURRENT_BABY_KEY = 'eda-current-baby'
 /** Tells every mounted copy of this hook which child was selected. */
@@ -18,6 +19,22 @@ const CURRENT_BABY_EVENT = 'eda-current-baby-changed'
 // instantly and only shows a loading state on the very first fetch per user.
 let babyCache: Baby[] | null = null
 let cacheUserId: string | null = null
+
+// A change from another device reaches every mounted copy at the same moment,
+// and the shell alone mounts six. They share one read. Only that read is
+// shared: after a write of its own a copy asks again, because a read that
+// started before the write does not have it.
+let remoteRead: { userId: string | null; rows: Promise<Baby[]> } | null = null
+function readBabiesOnce(userId: string | null): Promise<Baby[]> {
+  if (remoteRead?.userId === userId) return remoteRead.rows
+  const read = { userId, rows: listBabies() }
+  remoteRead = read
+  const done = () => {
+    if (remoteRead === read) remoteRead = null
+  }
+  read.rows.then(done, done)
+  return read.rows
+}
 
 /**
  * Babies for the signed-in user, plus the currently-selected baby. Baby data
@@ -64,6 +81,19 @@ export function useBabies() {
     }
     void refresh()
   }, [refresh, userId])
+
+  // Another device added, renamed or removed a child — see `liveSync.ts`.
+  const reloadRemote = useCallback(() => {
+    if (!isSupabaseEnabled || !session) return
+    readBabiesOnce(userId)
+      .then((rows) => {
+        babyCache = rows
+        cacheUserId = userId
+        setBabies(rows)
+      })
+      .catch(() => {})
+  }, [session, userId])
+  useRemoteChanges('babies', reloadRemote)
 
   const setCurrentBabyId = useCallback((id: string | null) => {
     setCurrentBabyIdState(id)

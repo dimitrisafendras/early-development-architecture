@@ -7,6 +7,7 @@ import { InstallPrompt } from './InstallPrompt'
 import { NotificationsProvider } from './NotificationsProvider'
 import { useNavOrderSync } from '../lib/navOrder'
 import { useScheduleSync } from '../lib/scheduleSync'
+import { useLiveSync } from '../lib/liveSync'
 
 /** The scrolling element from `lg` up (the shell itself doesn't scroll there),
  *  so route changes can reset *its* scrollTop instead of the window's. */
@@ -44,6 +45,9 @@ export function Layout() {
   // The child's day programs are one list on the account; this keeps the
   // store's copy and that row the same — see `scheduleSync`.
   useScheduleSync()
+  // What the other parent logs arrives here, and every list reads itself
+  // again — see `liveSync`. One channel for the whole app.
+  useLiveSync()
 
   return (
     // The notification model is owned here so both navigation surfaces share one

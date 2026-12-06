@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { isSupabaseEnabled } from './supabase'
 import { useSession } from './use-session'
 import { listFeedsSince, listSessionsSince, listMeasurements } from './db'
@@ -6,6 +6,7 @@ import type { FeedLog, Measurement, TummySession } from './db'
 import type { FeedEntry } from './useFeedLog'
 import type { TrackerSession } from './useTummyTracker'
 import { toDateKey } from './dates'
+import { useRemoteChanges } from './liveSync'
 
 /**
  * Everything the printable report shows, over an arbitrary range.
@@ -86,8 +87,15 @@ export function useReportData(babyId: string | null, sinceISO: string): ReportDa
   const [measurements, setMeasurements] = useState<Measurement[]>([])
   const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  // Only the newest request may write: a range change and a change from
+  // another device can each have a load in flight.
+  const latestRequest = useRef(0)
+
+  const load = useCallback(async (quiet = false) => {
+    const request = (latestRequest.current += 1)
+    const current = () => request === latestRequest.current
+    // A reload that another device caused keeps the document on screen.
+    if (!quiet) setLoading(true)
     try {
       if (!signedIn) {
         // Scoped to the child the same way `useFeedLog` and `useTummyTracker`
@@ -117,6 +125,7 @@ export function useReportData(babyId: string | null, sinceISO: string): ReportDa
         listSessionsSince(sinceISO, babyId),
         babyId ? listMeasurements(babyId) : Promise.resolve([] as Measurement[]),
       ])
+      if (!current()) return
       setFeeds(
         feedRows.map((r: FeedLog) => ({
           id: r.id,
@@ -138,13 +147,17 @@ export function useReportData(babyId: string | null, sinceISO: string): ReportDa
       // here so growth is clipped the same way the two logs are.
       setMeasurements(measureRows.filter((m) => `${m.measured_on}T00:00:00` >= sinceISO.slice(0, 19)))
     } finally {
-      setLoading(false)
+      if (current()) setLoading(false)
     }
   }, [signedIn, babyId, sinceISO])
 
   useEffect(() => {
-    void load()
+    void load().catch(() => {})
   }, [load])
+
+  // Another device changed a log while the report is open — see `liveSync.ts`.
+  const reload = useCallback(() => void load(true).catch(() => {}), [load])
+  useRemoteChanges(['feed_logs', 'tummy_sessions', 'baby_measurements'], reload)
 
   return { feeds, sessions, measurements, growthAvailable: signedIn, loading }
 }

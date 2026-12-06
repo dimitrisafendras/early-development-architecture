@@ -3,9 +3,11 @@ import { isSupabaseEnabled } from './supabase'
 import { useSession } from './use-session'
 import { todayKey } from './schedule'
 import { announceLogChange, useLogChanges } from './logSync'
+import { useRemoteChanges } from './liveSync'
 import {
   listSessionsSince,
   findOpenSession,
+  isSessionOpen,
   openSession,
   closeSession,
   insertClosedSession,
@@ -18,6 +20,18 @@ const ACTIVE_START = 'eda-tummy-active'
 const ACTIVE_REMOTE_ID = 'eda-tummy-active-id'
 const LOCAL_SESSIONS = 'eda-tummy-local'
 const STALE_MS = 3 * 60 * 60 * 1000 // 3h — forgotten sessions auto-discard
+/**
+ * What this device is doing to the account's running session right now.
+ * Module state, because every mounted copy of the hook shares one timer.
+ *
+ * `opening` is the insert of a session just started. A stop pressed before it
+ * returned had no row to close: it banked the minutes on this device and left
+ * the row open on the account, to be "resumed" by the next page load.
+ * `stopping` counts stops in progress, during which a change from another
+ * device must not start the timer again from the row that is still open.
+ */
+let opening: Promise<TummySession | null> | null = null
+let stopping = 0
 
 interface LocalSession {
   id: string
@@ -153,6 +167,51 @@ export function useTummyTracker(babyId: string | null, householdId: string | nul
   }, [refreshSessions])
   useLogChanges(self, reload)
 
+  /**
+   * Another device changed the sessions — see `liveSync.ts`.
+   *
+   * The list is read again, as in the other logs. The *timer* needs more,
+   * because it lives in this device's storage and not in the list: a session
+   * the other parent started must start running here, and one they stopped
+   * must stop. The bootstrap above did the first half, once, on load.
+   *
+   * It stops the timer only when the row it was following is no longer open.
+   * "This child has no open session" is not enough — the timer is one per
+   * device, so it can belong to a child that is not the one on screen.
+   */
+  const latestSync = useRef(0)
+  const syncRemote = useCallback(async () => {
+    void refreshSessions().catch(() => {})
+    if (!signedIn) return
+    const request = (latestSync.current += 1)
+    try {
+      const open = await findOpenSession(babyId)
+      if (request !== latestSync.current) return
+      if (open) {
+        const started = new Date(open.started_at)
+        // Not while this device is stopping it, and not a forgotten one (the
+        // bootstrap deletes those).
+        if (stopping > 0 || Date.now() - started.getTime() > STALE_MS) return
+        localStorage.setItem(ACTIVE_START, open.started_at)
+        localStorage.setItem(ACTIVE_REMOTE_ID, open.id)
+        setActiveStart((prev) => (prev?.getTime() === started.getTime() ? prev : started))
+        return
+      }
+      const followed = localStorage.getItem(ACTIVE_REMOTE_ID)
+      if (!followed || (await isSessionOpen(followed))) return
+      if (request !== latestSync.current) return
+      // Read again: this device can have started another one meanwhile.
+      if (localStorage.getItem(ACTIVE_REMOTE_ID) !== followed) return
+      localStorage.removeItem(ACTIVE_START)
+      localStorage.removeItem(ACTIVE_REMOTE_ID)
+      setActiveStart(null)
+    } catch {
+      // No network: the timer stays as it is, and the next change tries again.
+    }
+  }, [signedIn, babyId, refreshSessions])
+  const onRemote = useCallback(() => void syncRemote(), [syncRemote])
+  useRemoteChanges('tummy_sessions', onRemote)
+
   // Live elapsed clock while a session runs.
   useEffect(() => {
     if (!activeStart) return
@@ -166,7 +225,10 @@ export function useTummyTracker(babyId: string | null, householdId: string | nul
     localStorage.setItem(ACTIVE_START, now.toISOString())
     announceLogChange(self)
     if (signedIn) {
-      const row = await openSession(babyId, now.toISOString(), householdId).catch(() => null)
+      const insert = openSession(babyId, now.toISOString(), householdId).catch(() => null)
+      opening = insert
+      const row = await insert
+      if (opening === insert) opening = null
       if (row) localStorage.setItem(ACTIVE_REMOTE_ID, row.id)
     }
   }, [signedIn, babyId, householdId, self])
@@ -177,14 +239,22 @@ export function useTummyTracker(babyId: string | null, householdId: string | nul
     const startedAt = activeStart.toISOString()
     setActiveStart(null)
     localStorage.removeItem(ACTIVE_START)
-    const rid = localStorage.getItem(ACTIVE_REMOTE_ID)
-    localStorage.removeItem(ACTIVE_REMOTE_ID)
-    if (signedIn && rid) {
-      await closeSession(rid, endedAt).catch(() => {})
-    } else {
-      const local = loadLocal()
-      local.push({ id: crypto.randomUUID(), started_at: startedAt, ended_at: endedAt, baby_id: babyId })
-      saveLocal(local)
+    stopping += 1
+    try {
+      // The start has not reached the account yet: wait for its row, which
+      // `start` then records, so that this stop closes it.
+      if (signedIn && opening) await opening
+      const rid = localStorage.getItem(ACTIVE_REMOTE_ID)
+      localStorage.removeItem(ACTIVE_REMOTE_ID)
+      if (signedIn && rid) {
+        await closeSession(rid, endedAt).catch(() => {})
+      } else {
+        const local = loadLocal()
+        local.push({ id: crypto.randomUUID(), started_at: startedAt, ended_at: endedAt, baby_id: babyId })
+        saveLocal(local)
+      }
+    } finally {
+      stopping -= 1
     }
     await refreshSessions().catch(() => {})
     announceLogChange(self)

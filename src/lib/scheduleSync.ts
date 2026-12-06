@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useAppStore, type AgeSchedule } from '../store'
 import { getBabyPrograms, saveBabyPrograms } from './db'
 import { useBabies } from './useBabies'
+import { onRemoteChange } from './liveSync'
 
 /**
  * **The day programs of a child are one list, on the child's account row.**
@@ -78,7 +79,10 @@ export function useScheduleSync() {
 
     const save = (delay: number) => {
       clearTimeout(timer)
-      timer = setTimeout(() => void push(babyId), delay)
+      timer = setTimeout(() => {
+        timer = undefined
+        void push(babyId)
+      }, delay)
     }
 
     const pull = async () => {
@@ -92,7 +96,13 @@ export function useScheduleSync() {
       // Read after the request: an edit can land while it is in flight.
       const state = useAppStore.getState()
       const mine = state.scheduleBabyId === babyId
-      if (mine && state.scheduleDirty) return save(0)
+      if (mine && state.scheduleDirty) {
+        // A write that is already waiting keeps its delay. Each write of this
+        // device comes back as a change of the row; to write at once on that
+        // would turn a run of keystrokes into one write for each.
+        if (timer === undefined) save(0)
+        return
+      }
       if (remote === null) {
         if (state.scheduleBabyId === null && state.customSchedules.length) {
           state.claimSchedules(babyId)
@@ -113,10 +123,10 @@ export function useScheduleSync() {
       if (state.scheduleDirty && state.scheduleBabyId === babyId) save(SAVE_DELAY)
     })
 
-    // The other parent's change arrives when this device looks again.
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void pull()
-    }
+    // The other parent's change: the programs are a column of the child's
+    // row, so a change of `babies` is the signal. `liveSync` sends it when the
+    // row changes and when the app comes back to the front.
+    const stopRemote = onRemoteChange('babies', () => void pull())
     // The tab goes away before the delay ends: write now, as `/schedule` does
     // for its own autosave.
     const onHide = () => {
@@ -126,22 +136,17 @@ export function useScheduleSync() {
         void push(babyId)
       }
     }
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('focus', onVisible)
     window.addEventListener('pagehide', onHide)
 
     return () => {
       alive = false
       unsubscribe()
-      document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('focus', onVisible)
+      stopRemote()
       window.removeEventListener('pagehide', onHide)
       // Another child was selected with a write still waiting: it belongs to
-      // this child, so it goes now.
-      if (timer !== undefined) {
-        clearTimeout(timer)
-        onHide()
-      }
+      // this child, so it goes now. `onHide` writes only a list that is dirty.
+      clearTimeout(timer)
+      onHide()
     }
   }, [babyId])
 }

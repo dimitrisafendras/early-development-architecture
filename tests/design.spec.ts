@@ -1,6 +1,35 @@
 import { test, expect } from '@playwright/test'
 import { hideOverlays, hueGap, hueOf, seedFeeds, seedStore } from './helpers'
 
+test.describe('a decimal in a stepper field, on a phone set to Greek', () => {
+  // The suite runs in `en-GB`, where a dot is the decimal point, so it could
+  // never see this: Base UI read the text in the *browser's* locale, and in
+  // Greek a dot is the thousands separator. A weight typed as "7.25" was
+  // saved as 725 kg — and in an English browser "7,25" was, too. Neither is a
+  // setting of the app; it is the phone's language.
+  test.use({ locale: 'el-GR' })
+
+  test('a dot and a comma are both the decimal point', async ({ page }) => {
+    await page.goto('design-system')
+    await hideOverlays(page)
+    const field = page.locator('#ds-weight')
+    await field.scrollIntoViewIfNeeded()
+
+    for (const typed of ['7.25', '7,25']) {
+      await field.click()
+      await page.keyboard.press('ControlOrMeta+a')
+      await page.keyboard.type(typed)
+      await page.keyboard.press('Tab')
+      await expect(field, `typed ${typed}`).toHaveValue('7.25')
+    }
+
+    // A phone's keyboard sends no usable key: the comma arrives in the text.
+    await field.fill('6,5')
+    await page.keyboard.press('Tab')
+    await expect(field).toHaveValue('6.5')
+  })
+})
+
 /**
  * The design-system invariants that are cheap to break and expensive to notice:
  * activity hue separation, the theme × palette matrix, the control scale, and

@@ -237,6 +237,21 @@ export async function findOpenSession(babyId: string | null = null): Promise<Tum
   return (data?.[0] as TummySession) ?? null
 }
 
+/**
+ * Whether this one session is still running. `false` also when the row is
+ * gone: stopped and deleted look the same to a timer that was following it.
+ */
+export async function isSessionOpen(id: string): Promise<boolean> {
+  const { data, error } = await client()
+    .from('tummy_sessions')
+    .select('id')
+    .eq('id', id)
+    .is('ended_at', null)
+    .limit(1)
+  if (error) throw error
+  return Boolean(data?.length)
+}
+
 export async function openSession(
   babyId: string | null,
   startedAt: string,
