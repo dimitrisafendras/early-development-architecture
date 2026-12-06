@@ -362,3 +362,38 @@ test('an overdue feed is now, not skipped', async ({ page }) => {
   await expect(nextFeedTile(page)).toContainText('Now')
   await expect(nextFeedTile(page)).toContainText('· 14:40')
 })
+
+test('a feed from another device moves the next feed at once, not at the next tick', async ({
+  page,
+}) => {
+  // The page reads the clock every 30 seconds, and the live day counted a log
+  // only up to the end of the minute of the last reading. A feed the other
+  // parent logged in the next minute was "in the future" until the following
+  // tick: the history showed it, the "since last feed" tile showed it, and the
+  // next feed stood where it was. Here the page reads the clock at 11:44:50
+  // and the feed arrives at 11:45:05, before the next reading.
+  await page.clock.install({ time: new Date(2026, 5, 10, 11, 44, 50) })
+  await seedStore(page, program)
+  await seedFeeds(page, [])
+  await page.goto('feed')
+  await hideOverlays(page)
+  await expect(nextFeedTile(page)).toContainText('· 12:30')
+
+  await page.clock.runFor(15_000)
+  // What `liveSync.ts` does when a row arrives: the list changed, read it again.
+  await page.evaluate(() => {
+    const feed = {
+      id: 'remote',
+      fed_at: new Date().toISOString(),
+      method: 'bottle',
+      amount_ml: 120,
+      minutes: null,
+      note: null,
+    }
+    localStorage.setItem('eda-feeds-local', JSON.stringify([feed]))
+    window.dispatchEvent(new CustomEvent('eda-remote-change', { detail: 'feed_logs' }))
+  })
+
+  await expect(page.locator('#feed-history')).toContainText('120 ml')
+  await expect(nextFeedTile(page)).toContainText('· 14:40')
+})
