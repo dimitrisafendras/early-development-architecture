@@ -1,5 +1,5 @@
 -- ============================================================================
--- Combined schema for the Early Development app (migrations 0001–0007).
+-- Combined schema for the Early Development app (migrations 0001–0009).
 -- Paste this whole file into the Supabase SQL Editor and Run.
 -- Idempotent: safe to run more than once (create if not exists / or replace /
 -- drop policy if exists).
@@ -341,3 +341,62 @@ drop policy if exists "own or shared sleep_logs" on public.sleep_logs;
 create policy "own or shared sleep_logs" on public.sleep_logs for all
   using (owner = auth.uid() or (household_id is not null and public.is_member(household_id)))
   with check (owner = auth.uid() or (household_id is not null and public.is_member(household_id)));
+
+-- ────────────────────────────────────────────────────────────────────────
+-- supabase/migrations/0008_baby_day_programs.sql
+-- ────────────────────────────────────────────────────────────────────────
+-- Day programs belong to the child, not to a device.
+--
+-- They lived in each browser's local storage, so two parents who share a baby
+-- each had their own day: one moved the afternoon nap, the other still got the
+-- reminder for the old time. The programs are now one JSON list on the baby's
+-- row — the same `AgeSchedule[]` the app keeps (`id`, `fromMonths`, `slots`).
+--
+-- `null` means nobody has saved a program for this child yet, which is not the
+-- same as `[]` (somebody deleted them all, and the built-in day applies).
+--
+-- No new policy: "own or shared babies" (0004) already lets the owner and every
+-- member of the baby's household read and update the row.
+
+alter table public.babies add column if not exists day_programs jsonb;
+
+-- ────────────────────────────────────────────────────────────────────────
+-- supabase/migrations/0009_realtime.sql
+-- ────────────────────────────────────────────────────────────────────────
+-- Live updates: what one parent logs is on the other parent's screen at once.
+--
+-- The app read each list when a page opened and again only after a reload, so
+-- a feed logged on one phone was not on the other until somebody pulled the
+-- page down. Supabase Realtime sends a change of a table to every subscriber
+-- who can read the row — but only for the tables in its publication, and a
+-- new table is not in it.
+--
+-- These are the five tables a household shares. No policy changes: Realtime
+-- checks each change against the row-level security of the subscriber, so the
+-- "own or shared" policies (0004, 0006, 0007) decide who receives it. A DELETE
+-- is the exception — Postgres cannot check a row that is gone — and carries
+-- only the row's id, which is all the app needs: it treats every event as
+-- "this table changed" and reads the list again (`src/lib/liveSync.ts`).
+--
+-- Idempotent, like the other migrations: a table already in the publication
+-- is left alone.
+
+do $$
+declare
+  t text;
+begin
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    create publication supabase_realtime;
+  end if;
+
+  foreach t in array array['feed_logs', 'sleep_logs', 'tummy_sessions', 'baby_measurements', 'babies']
+  loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end
+$$;

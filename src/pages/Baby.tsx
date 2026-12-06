@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Baby as BabyIcon, Trash2, Ruler, Weight, Pencil } from 'lucide-react'
 import { ChoiceGroup } from '../components/ChoiceGroup'
 import { SegmentedGroup } from '@/components/ui/segmented-group'
@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GrowthChart } from '../components/charts'
 import { useBabies } from '../lib/useBabies'
+import { useRemoteChanges } from '../lib/liveSync'
 import { useHousehold } from '../lib/household'
 import { useFieldLabels } from '../lib/useFieldLabels'
 import { formatDateKey, useDateLocale } from '../lib/dates'
@@ -280,7 +281,27 @@ function BabyDetail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [babyId])
 
-  const labels = rows.map((r) => formatDateKey(r.measured_on, locale, { month: 'short', day: 'numeric' }))
+  // The other parent added or removed a measurement — see `liveSync.ts`. No
+  // loading state: the list on screen stays until the new one is here.
+  const reloadRemote = useCallback(() => {
+    listMeasurements(babyId)
+      .then(setRows)
+      .catch(() => {})
+  }, [babyId])
+  useRemoteChanges('baby_measurements', reloadRemote)
+
+  // Each chart is drawn over the rows that have *its* value. One shared axis
+  // gave a row with only a weight a date on the height chart and no point
+  // above it, so that line stopped short of the days after it.
+  const series = (key: 'weight_kg' | 'height_cm') => {
+    const measured = rows.filter((r) => r[key] != null)
+    return {
+      labels: measured.map((r) => formatDateKey(r.measured_on, locale, { month: 'short', day: 'numeric' })),
+      data: measured.map((r) => r[key]),
+    }
+  }
+  const weights = series('weight_kg')
+  const heights = series('height_cm')
   const latestWeight = [...rows].reverse().find((r) => r.weight_kg != null)?.weight_kg ?? null
   const latestHeight = [...rows].reverse().find((r) => r.height_cm != null)?.height_cm ?? null
   const months = ageInMonths(birthDate)
@@ -298,16 +319,16 @@ function BabyDetail({
           <StatTile label={t.baby.selectLabel} value={name} icon={<BabyIcon className="size-4" />} />
         </WidgetStatGrid>
       }
-      input={<AddMeasurementForm babyId={babyId} householdId={householdId} onSaved={refresh} />}
+      input={<AddMeasurementForm babyId={babyId} householdId={householdId} rows={rows} onSaved={refresh} />}
       detail={
         <>
           {rows.length >= 1 && (
             <WidgetSplit>
               <WidgetCard title={t.baby.weightChart}>
-                <GrowthChart labels={labels} data={rows.map((r) => r.weight_kg)} label={t.baby.weightChart} yTitle="kg" />
+                <GrowthChart {...weights} label={t.baby.weightChart} yTitle="kg" />
               </WidgetCard>
               <WidgetCard title={t.baby.heightChart}>
-                <GrowthChart labels={labels} data={rows.map((r) => r.height_cm)} label={t.baby.heightChart} yTitle="cm" />
+                <GrowthChart {...heights} label={t.baby.heightChart} yTitle="cm" />
               </WidgetCard>
             </WidgetSplit>
           )}
@@ -502,13 +523,34 @@ function EditBabyForm({
   )
 }
 
+/**
+ * The newest value of each measure on or before `date`.
+ *
+ * "Before" and not "newest of all": a measurement entered for last month must
+ * take what was true then, not what was measured last week.
+ */
+function lastValues(rows: Measurement[], date: string) {
+  const last = { weight: null as number | null, height: null as number | null, head: null as number | null }
+  // `rows` are oldest first, so a later row replaces an earlier one.
+  for (const r of rows) {
+    if (r.measured_on > date) continue
+    if (r.weight_kg != null) last.weight = Number(r.weight_kg)
+    if (r.height_cm != null) last.height = Number(r.height_cm)
+    if (r.head_cm != null) last.head = Number(r.head_cm)
+  }
+  return last
+}
+
 function AddMeasurementForm({
   babyId,
   householdId,
+  rows,
   onSaved,
 }: {
   babyId: string
   householdId: string | null
+  /** The child's measurements, oldest first. */
+  rows: Measurement[]
   onSaved: () => Promise<void>
 }) {
   const t = useT()
@@ -526,6 +568,14 @@ function AddMeasurementForm({
   const [ask, setAsk] = useState(false)
   const empty = weight === null && height === null && head === null
 
+  // **A field left empty keeps its last value.** One visit weighs the child
+  // and does not measure the height; the row must still say how tall they
+  // are, or the list and the report have a hole on that day. Each empty field
+  // shows the value it will take as its placeholder, and the caps start from
+  // it. With all three empty nothing was measured, and the form still asks.
+  const last = lastValues(rows, date)
+  const text = (n: number | null) => (n === null ? undefined : String(n))
+
   function submit(e: FormEvent) {
     e.preventDefault()
     if (empty) return setAsk(true)
@@ -539,9 +589,9 @@ function AddMeasurementForm({
       await addMeasurement({
         baby_id: babyId,
         measured_on: date,
-        weight_kg: weight,
-        height_cm: height,
-        head_cm: head,
+        weight_kg: weight ?? last.weight,
+        height_cm: height ?? last.height,
+        head_cm: head ?? last.head,
         note: note.trim() || null,
         household_id: householdId,
       })
@@ -576,15 +626,15 @@ function AddMeasurementForm({
           <div className="flex flex-col gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="ask-weight">{t.baby.weightLabel}</Label>
-              <NumberInput id="ask-weight" value={weight} onValueChange={setWeight} floor={0} step={0.1} smallStep={0.01} indicatorMax={20} {...fields.stepper} />
+              <NumberInput id="ask-weight" value={weight} onValueChange={setWeight} placeholder={text(last.weight)} startFrom={last.weight ?? undefined} floor={0} step={0.1} smallStep={0.01} indicatorMax={20} {...fields.stepper} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ask-height">{t.baby.heightLabel}</Label>
-              <NumberInput id="ask-height" value={height} onValueChange={setHeight} floor={0} step={0.5} smallStep={0.1} indicatorMin={40} indicatorMax={110} {...fields.stepper} />
+              <NumberInput id="ask-height" value={height} onValueChange={setHeight} placeholder={text(last.height)} startFrom={last.height ?? undefined} floor={0} step={0.5} smallStep={0.1} indicatorMin={40} indicatorMax={110} {...fields.stepper} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ask-head">{t.baby.headLabel}</Label>
-              <NumberInput id="ask-head" value={head} onValueChange={setHead} floor={0} step={0.5} smallStep={0.1} indicatorMin={30} indicatorMax={55} {...fields.stepper} />
+              <NumberInput id="ask-head" value={head} onValueChange={setHead} placeholder={text(last.head)} startFrom={last.head ?? undefined} floor={0} step={0.5} smallStep={0.1} indicatorMin={30} indicatorMax={55} {...fields.stepper} />
             </div>
           </div>
         </MissingValuesDialog>
@@ -634,6 +684,8 @@ function AddMeasurementForm({
               id="m-weight"
               value={weight}
               onValueChange={setWeight}
+              placeholder={text(last.weight)}
+              startFrom={last.weight ?? undefined}
               floor={0}
               step={0.1}
               smallStep={0.01}
@@ -647,6 +699,8 @@ function AddMeasurementForm({
               id="m-height"
               value={height}
               onValueChange={setHeight}
+              placeholder={text(last.height)}
+              startFrom={last.height ?? undefined}
               floor={0}
               step={0.5}
               smallStep={0.1}
@@ -661,6 +715,8 @@ function AddMeasurementForm({
               id="m-head"
               value={head}
               onValueChange={setHead}
+              placeholder={text(last.head)}
+              startFrom={last.head ?? undefined}
               floor={0}
               step={0.5}
               smallStep={0.1}
@@ -692,6 +748,11 @@ function AddMeasurementForm({
             <Label htmlFor="m-note">{t.baby.noteLabel}</Label>
             <Input id="m-note" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
+          {(last.weight ?? last.height ?? last.head) !== null && (
+            <p id="m-carry-hint" className="col-span-2 text-xs text-muted-foreground sm:col-span-4 lg:col-span-5">
+              {t.baby.carryHint}
+            </p>
+          )}
           {error && (
             <p className="col-span-2 text-sm text-destructive sm:col-span-4 lg:col-span-5">{error}</p>
           )}

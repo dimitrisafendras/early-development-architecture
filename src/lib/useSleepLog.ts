@@ -1,4 +1,5 @@
 import { announceLogChange, useLogChanges } from './logSync'
+import { useRemoteChanges } from './liveSync'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isSupabaseEnabled } from './supabase'
 import { useSession } from './use-session'
@@ -132,6 +133,9 @@ export function useSleepLog(babyId: string | null, householdId: string | null) {
   const self = useRef({}).current
   const reload = useCallback(() => void refresh().catch(() => {}), [refresh])
   useLogChanges(self, reload)
+  // Another device changed it — see `liveSync.ts`. A sleep the other parent
+  // started is `running` here too, because `refresh` reads the open row.
+  useRemoteChanges('sleep_logs', reload)
 
   // **Two rates, because there are two things being kept honest.**
   //
