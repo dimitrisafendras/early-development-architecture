@@ -372,6 +372,9 @@ test('a past tummy session can be logged by hand', async ({ page }) => {
 })
 
 test('a hand-logged session cannot end in the future', async ({ page }) => {
+  // At noon, so 23:00 is ahead of the clock at every hour the suite runs: with
+  // the real clock this failed from 23:00 to midnight.
+  await page.clock.install({ time: new Date(new Date().setHours(12, 0, 0, 0)) })
   await page.goto('tracker')
   await hideOverlays(page)
   await page.getByRole('button', { name: /Log a past session/ }).click()

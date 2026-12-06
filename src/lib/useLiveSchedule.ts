@@ -110,7 +110,13 @@ export function useLiveSchedule(now: Date): { schedule: ScheduleSlot[]; shift: D
   // Against the end of this minute: `now` only ticks now and then, so a log
   // stamped a second ago is *ahead* of it, and waiting for the next tick left
   // the day unmoved for up to a minute after the tap.
-  const minute = Math.floor(now.getTime() / 60_000)
+  //
+  // And against the clock itself, not only `now`: `now` is the caller's, read
+  // every thirty seconds, and the minute can turn between two readings. A feed
+  // the other parent logged in that gap was after the horizon — the history
+  // showed it and the next feed did not move until the following reading. A
+  // new log renders this hook, so the clock is read here when it matters.
+  const minute = Math.floor(Math.max(now.getTime(), Date.now()) / 60_000)
   const horizon = (minute + 1) * 60_000
   // How many of the logs have happened yet. A log dated in the future changes
   // nothing until it comes due, and this number is what says it has.
