@@ -150,8 +150,20 @@ test.describe('feed log', () => {
     await expect(averages).toContainText('167ml')
     await expect(page.getByText('Average of the 2 days with feeds logged.', { exact: false })).toBeVisible()
 
+    // The card stretches the range control, so its two options share the track
+    // equally. They were as wide as their labels, with most of the track empty.
+    const month = page.getByRole('radio', { name: 'Month' })
+    const track = page.getByRole('radiogroup').filter({ has: month })
+    const [weekBox, monthBox, trackBox] = await Promise.all([
+      page.getByRole('radio', { name: 'Week' }).boundingBox(),
+      month.boundingBox(),
+      track.boundingBox(),
+    ])
+    expect(Math.abs(weekBox!.width - monthBox!.width)).toBeLessThan(1)
+    expect(weekBox!.width + monthBox!.width).toBeGreaterThan(trackBox!.width - 16)
+
     // Month: 900 ml and 5 feeds over 3 days.
-    await page.getByRole('radio', { name: 'Month' }).click()
+    await month.click()
     await expect(averages).toContainText('300ml')
     await expect(averages).toContainText('1.7')
     await expect(averages).toContainText('180ml')

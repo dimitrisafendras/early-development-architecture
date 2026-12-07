@@ -195,7 +195,15 @@ export function SegmentedGroup<T extends string>({
               // sized to be pressable. The `after` layer reclaims the track's own
               // padding without moving the pill, which is the same trick `Switch`
               // uses for its 18px thumb.
-              'relative inline-flex h-full shrink-0 items-center justify-center rounded-sm px-3 font-medium whitespace-nowrap',
+              //
+              // **A track wider than its options has no empty end.** `grow` from
+              // a zero basis shares the track equally, so where a column or a
+              // grid stretches the group ("Week | Month" across a card) each
+              // option is the same width and the thumb travels the full track.
+              // The automatic minimum of a flex item is its label, so a track
+              // that is only as wide as its options keeps each option at the
+              // width of its own label, and a track that is too narrow scrolls.
+              'relative inline-flex h-full shrink-0 grow basis-0 items-center justify-center rounded-sm px-3 font-medium whitespace-nowrap',
               'after:absolute after:inset-x-0 after:-inset-y-1 after:content-[""]',
               'outline-none transition-colors select-none',
               'focus-visible:ring-3 focus-visible:ring-ring/50',

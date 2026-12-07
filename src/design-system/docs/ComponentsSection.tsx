@@ -427,6 +427,8 @@ export function ComponentsSection() {
                 things"; a segmented track says "one thing, currently here", and the
                 thumb travels to the choice you make. It is a{' '}
                 <code className="rounded bg-muted px-1.5 py-0.5 text-xs">radiogroup</code>: one Tab stop, arrows move the selection.
+                Where its container stretches the track, as this column does, the
+                options share it equally; a track never has an empty end.
               </p>
               <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
                 Keep <code className="rounded bg-muted px-1.5 py-0.5 text-xs">ChoiceGroup</code> for the other
