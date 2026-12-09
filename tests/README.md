@@ -136,6 +136,12 @@ day with a night gets no feed in the night.
 The arithmetic of `planFeedInterval` is held through the program that the
 screen saves, because the repo has no unit-test runner.
 
+What a logged feed does to that day is in `live-schedule.spec.ts`: on a day
+with a feed interval the next feed is one interval after the stamp of the last
+one (2 h 30 and a feed at 16:24 is 18:54, on the tile and on the timeline),
+whichever planned feed the log was matched to, and the short gap that the plan
+keeps is not what the day runs on.
+
 ### `plan-tuning.spec.ts` — the awake time on `/sleep`, the sessions on `/tracker`
 The two other cards that change the day program. The awake time moves the start
 of each nap, keeps its end, and leaves the feeds and the night; a new feed

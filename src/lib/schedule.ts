@@ -128,6 +128,19 @@ export function cycleStart(now: Date): Date {
  *   log's note — `nextFeedOf` counts from it.
  * - **The shift ends with the cycle.** A log from before the 06:00 cut does not
  *   move today.
+ * - **On a day with a feed interval, the next feed is counted from the stamp
+ *   of the last one** (`feedFloor` is not `null`; see `feedFloorOf`). It is
+ *   one planned gap after that stamp — the gap from the feed the log was
+ *   matched to, to the feed after it — and on a day counted on one interval
+ *   never less than the interval. "A feed every 2 h 30" and a feed logged at
+ *   16:24 is a next feed at 18:54: the slide alone put it at the stamp plus
+ *   the gap *less the feed's own half hour*, and after the one short gap such
+ *   a day has (17:30 to 19:00), one hour after the feed. The sleep that runs
+ *   to that feed becomes longer by the difference, a moment after that sleep
+ *   rides with the feed, and everything from the feed on moves with it. A
+ *   sleep that was logged and is over keeps its real length; the time is then
+ *   a pause. Only ever later: a sleep log that puts the feed after that time
+ *   is the truth about the day.
  *
  * The array keeps the order it came in: nothing downstream re-sorts it.
  */
@@ -135,6 +148,7 @@ export function shiftScheduleToLog(
   schedule: ScheduleSlot[],
   logs: LoggedMoment[],
   now: Date = new Date(),
+  feedFloor: number | null = null,
 ): { schedule: ScheduleSlot[]; shift: DayShift | null } {
   const unchanged = { schedule, shift: null }
   const from = cycleStart(now).getTime()
@@ -221,8 +235,11 @@ export function shiftScheduleToLog(
 
   const past: ScheduleSlot[] = [...history]
   const moved: ScheduleSlot[] = []
+  /** Where each moment of `moved` starts, in minutes into the cycle. */
+  const starts: number[] = []
   for (const slot of schedule) {
     const rank = clockRank(slot.time)
+    if (slot === anchor || rank >= anchorRank) starts.push(slot === anchor ? newStart : rank + delta)
     if (slot === anchor) {
       moved.push({
         ...slot,
@@ -247,14 +264,52 @@ export function shiftScheduleToLog(
     // its old one — overtaken, so it is not part of today any more.
   }
 
+  // The next feed, counted from the stamp of the last one — see the doc above.
+  let push = 0
+  const fed = feedFloor == null ? undefined : inCycle.find((log) => log.kind === 'feed')
+  const fedLike = fed === latest ? anchor : fed && nearest('feed', rankOf(fed.at))
+  if (fed && fedLike?.type === 'feed') {
+    const likeRank = clockRank(fedLike.time)
+    const laterFeeds = schedule.flatMap((s) => (s.type === 'feed' && clockRank(s.time) > likeRank ? [clockRank(s.time)] : []))
+    // The same feed `nextFeedOf` names: the first one after the last logged.
+    const from = fed === latest ? moved.findIndex((s) => s.logged) + 1 : 0
+    const next = moved.findIndex((s, i) => i >= from && s.type === 'feed')
+    if (laterFeeds.length && next >= 0) {
+      const gap = Math.max(Math.min(...laterFeeds) - likeRank, feedFloor ?? 0)
+      const short = rankOf(fed.end ?? fed.at) + gap - starts[next]
+      if (short > 0) {
+        const feedAt = starts[next]
+        let pivot = -1
+        moved.forEach((s, i) => {
+          if (s.type !== 'sleep' || starts[i] >= feedAt || (s.logged && latest.end)) return
+          if (pivot < 0 || starts[i] > starts[pivot]) pivot = i
+        })
+        const edge = pivot >= 0 ? starts[pivot] : feedAt - 1
+        moved.forEach((s, i) => {
+          if (i === pivot) moved[i] = { ...s, mins: s.mins + short }
+          else if (starts[i] > edge) {
+            starts[i] += short
+            moved[i] = { ...s, time: clockAt(DAY_ANCHOR_MIN + starts[i]) }
+          }
+        })
+        push = short
+      }
+    }
+  }
+
   // History in the order it happened; the rest in the order it came in.
   past.sort((a, b) => clockRank(a.time) - clockRank(b.time))
 
   return {
     schedule: [...past, ...moved],
-    shift: onPlan
-      ? null
-      : { minutes: delta, kind: latest.kind, loggedAt: clockAt(DAY_ANCHOR_MIN + rankOf(latest.end ?? latest.at)) },
+    shift:
+      onPlan && push < MIN_SHIFT_MIN
+        ? null
+        : {
+            minutes: delta + push,
+            kind: latest.kind,
+            loggedAt: clockAt(DAY_ANCHOR_MIN + rankOf(latest.end ?? latest.at)),
+          },
   }
 }
 

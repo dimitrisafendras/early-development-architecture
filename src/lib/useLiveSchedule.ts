@@ -10,6 +10,7 @@ import {
   type DayShift,
   type LoggedMoment,
 } from './schedule'
+import { feedFloorOf } from './rhythm'
 import { useBabies } from './useBabies'
 import { useFeedLog } from './useFeedLog'
 import { useSchedule } from './useSchedule'
@@ -129,7 +130,7 @@ export function useLiveSchedule(now: Date): { schedule: ScheduleSlot[]; shift: D
       end: end ? new Date(end) : undefined,
       note: note || undefined,
     }))
-    return shiftScheduleToLog(plan, logs, new Date(horizon))
+    return shiftScheduleToLog(plan, logs, new Date(horizon), feedFloorOf(plan))
     // `horizon` is read but deliberately not a dependency: within a cycle the
     // answer only moves when a log does. `due` and `cycle` carry the clock.
     // eslint-disable-next-line react-hooks/exhaustive-deps
