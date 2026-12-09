@@ -436,7 +436,7 @@ test('a saved measurement can be corrected: a value, then its date', async ({ pa
     await signIn(page)
     await selectBaby(page, FIXTURES.older)
     const saved = (weight: string) => page.locator('li').filter({ hasText: weight })
-    const latest = page.locator('[data-slot="card"]', {
+    const latest = page.locator('[data-slot="stat"]', {
       has: page.getByText('Latest weight', { exact: true }),
     })
     const save = page.getByRole('button', { name: 'Save', exact: true })
