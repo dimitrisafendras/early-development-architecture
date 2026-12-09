@@ -162,6 +162,9 @@ export async function listMeasurements(babyId: string): Promise<Measurement[]> {
     .select('*')
     .eq('baby_id', babyId)
     .order('measured_on', { ascending: true })
+    // Two rows can have one date (an edit can move a row onto a day that has
+    // one). The row entered last is then the newer one, each time it is read.
+    .order('created_at', { ascending: true })
   if (error) throw error
   return (data ?? []) as Measurement[]
 }
@@ -183,6 +186,30 @@ export async function addMeasurement(input: {
     .single()
   if (error) throw error
   return data as Measurement
+}
+
+/**
+ * Correct a saved measurement: its date and its values. Throws when no row
+ * was written: an update that row-level security filters out, or of a row the
+ * other parent deleted, is not an error to Postgres, and the form would close
+ * on a correction that nobody has.
+ */
+export async function updateMeasurement(
+  id: string,
+  patch: {
+    measured_on?: string
+    weight_kg?: number | null
+    height_cm?: number | null
+    head_cm?: number | null
+  },
+): Promise<void> {
+  const { data, error } = await client()
+    .from('baby_measurements')
+    .update(patch)
+    .eq('id', id)
+    .select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('The measurement was not saved')
 }
 
 export async function deleteMeasurement(id: string): Promise<void> {
