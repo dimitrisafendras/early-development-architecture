@@ -122,33 +122,19 @@ export default function Baby() {
 }
 
 /**
- * The loading stand-in for one `StatTile`.
- *
- * It **mirrors the tile's box model instead of naming a height**, because a
- * height here is a copy of a number that lives in `StatTile`: it was
- * `<Skeleton className="h-20" />`, and when the audit dropped the tile's doubled
- * `CardContent` padding the tile went 136px → 104px while the 80px placeholder
- * stood still. Every version of that number is wrong the moment the tile is
- * touched, so this one derives it — same `Card` (16px of block padding), same
- * 32px `IconChip size="sm"` square beside its label, same 8px gap above the
- * value — and lands on the tile's height on its own.
+ * The loading form of one `StatTile` reading: the same cell, with the label
+ * and the value as placeholders, so the strip does not change height when the
+ * data arrives.
  *
  * `h-[1lh]` is the whole trick for the two text rows: one line box of whatever
- * type the placeholder is set in, so `text-xs` measures 16px and `text-2xl`
- * measures 32px without either being written down.
+ * type the placeholder is set in, so neither height is written down.
  */
 function StatTileSkeleton() {
   return (
-    <Card>
-      <CardContent>
-        <div className="flex items-center gap-2">
-          {/* `IconChip size="sm"`: `rounded-lg`, `p-2` around a 16px icon. */}
-          <Skeleton className="size-8 shrink-0 rounded-lg" />
-          <Skeleton className="h-[1lh] w-2/3 text-xs" />
-        </div>
-        <Skeleton className="mt-2 h-[1lh] w-1/2 text-2xl" />
-      </CardContent>
-    </Card>
+    <div className="flex flex-col gap-1 bg-card px-3 py-2.5 lg:gap-1.5 lg:px-4 lg:py-3">
+      <Skeleton className="h-[1lh] w-2/3 text-[11px] leading-tight lg:text-xs" />
+      <Skeleton className="h-[1lh] w-1/2 text-lg leading-tight lg:text-2xl lg:leading-7" />
+    </div>
   )
 }
 

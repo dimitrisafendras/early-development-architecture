@@ -18,15 +18,15 @@ test.describe('feed log', () => {
 
   test('the form has one filled button, and it logs the feed', async ({ page }) => {
     // A strip above the form named the last feed and offered "Repeat last
-    // feed" as a second filled button; it was removed. "Log feed" has a row of
-    // its own at the `lg` height.
+    // feed" as a second filled button; it was removed. "Log feed" is on a row
+    // apart from the fields, at the `lg` height.
     await page.goto('feed')
     await hideOverlays(page)
     const log = page.getByRole('button', { name: 'Log feed' })
     await expect(log).toBeVisible()
     await expect(page.getByRole('button', { name: /Copy last/ })).toHaveCount(0)
-    // The repeat is a secondary button under it, and it says what it logs:
-    // the method, then the amount.
+    // The repeat is a secondary button, and it says what it logs: the method,
+    // then the amount.
     const repeat = page.getByRole('button', { name: /^Repeat \S+ · 120 ml$/ })
     await expect(repeat).toBeVisible()
     await repeat.click()
@@ -37,8 +37,37 @@ test.describe('feed log', () => {
     })
     expect(size.alone).toBe(true)
     expect(size.height).toBeGreaterThanOrEqual(40)
-    const under = await repeat.evaluate((el, top) => el.getBoundingClientRect().top >= top, (await log.boundingBox())!.y + 40)
-    expect(under).toBe(true)
+    // Under "Log feed" on a phone; beside it, at the same height, from `sm`.
+    const [logBox, repeatBox] = [(await log.boundingBox())!, (await repeat.boundingBox())!]
+    if (page.viewportSize()!.width < 640) {
+      expect(repeatBox.y).toBeGreaterThanOrEqual(logBox.y + 40)
+    } else {
+      expect(repeatBox.x).toBeGreaterThanOrEqual(logBox.x + logBox.width)
+      expect(Math.abs(repeatBox.y - logBox.y)).toBeLessThan(1)
+      expect(Math.abs(repeatBox.height - logBox.height)).toBeLessThan(1)
+    }
+  })
+
+  test('on a tablet the glance is one row and the repeat is beside the button', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a width between `sm` and `lg`')
+    // Two rows of two half-width cards were 250px for four short numbers, and
+    // the repeat had a row of its own with a row of room beside "Log feed".
+    await page.setViewportSize({ width: 800, height: 900 })
+    await page.goto('feed')
+    await hideOverlays(page)
+    const tiles = page.locator('[data-slot="stat"]', { has: page.getByText('Since last feed', { exact: true }) }).locator('xpath=..')
+    const glance = await tiles.evaluate((grid) => ({
+      height: grid.getBoundingClientRect().height,
+      tops: new Set([...grid.children].map((c) => Math.round(c.getBoundingClientRect().top))).size,
+      count: grid.children.length,
+    }))
+    expect(glance.count).toBe(4)
+    expect(glance.tops).toBe(1)
+    expect(glance.height).toBeLessThan(90)
+    const logBox = (await page.getByRole('button', { name: 'Log feed' }).boundingBox())!
+    const repeatBox = (await page.getByRole('button', { name: /^Repeat / }).boundingBox())!
+    expect(repeatBox.x).toBeGreaterThanOrEqual(logBox.x + logBox.width)
+    expect(Math.abs(repeatBox.y - logBox.y)).toBeLessThan(1)
   })
 
   test('a press with no amount asks for it: a question, not a red field', async ({ page }) => {
@@ -86,7 +115,7 @@ test.describe('feed log', () => {
     await page.clock.install({ time: new Date(new Date().setHours(12, 0, 0, 0)) })
     await page.goto('feed')
     await hideOverlays(page)
-    const tile = page.locator('[data-slot="card"]', {
+    const tile = page.locator('[data-slot="stat"]', {
       has: page.getByText('Since last feed', { exact: true }),
     })
     const time = tile.getByText('09:44')
@@ -217,7 +246,7 @@ test.describe('feed log', () => {
     await page.clock.install({ time: new Date(new Date().setHours(12, 0, 0, 0)) })
     await page.goto('feed')
     await hideOverlays(page)
-    const tile = page.locator('[data-slot="card"]', {
+    const tile = page.locator('[data-slot="stat"]', {
       has: page.getByText('Next feed', { exact: true }),
     })
     await expect(tile).toContainText(/· \d{2}:\d[49]/)
@@ -357,7 +386,7 @@ test('with nothing logged, the next feed is the next planned one', async ({ page
   await seedFeeds(page, [])
   await page.goto('feed')
   await hideOverlays(page)
-  const tile = page.locator('[data-slot="card"]', {
+  const tile = page.locator('[data-slot="stat"]', {
     has: page.getByText('Next feed', { exact: true }),
   })
   // A planned slot: on a five-minute mark.

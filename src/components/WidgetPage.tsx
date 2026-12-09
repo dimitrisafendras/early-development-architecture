@@ -105,8 +105,13 @@ export function WidgetPage({
 }
 
 /**
- * The stat row of a glance tier: two tiles per row on a phone, four across from
- * `lg`. Always holds `StatTile`s — nothing else.
+ * The glance strip: one surface that holds the four `StatTile` readings of a
+ * glance tier, with a hairline between them. Two readings per row on a phone,
+ * all four in one row from `sm`. Always holds `StatTile`s — nothing else.
+ *
+ * The hairlines are the 1px gaps of the grid, which show the strip's own tint
+ * between the opaque cells. A `divide-x` would draw only the vertical ones, and
+ * on a phone the strip is two rows.
  */
 export function WidgetStatGrid({
   children,
@@ -115,8 +120,17 @@ export function WidgetStatGrid({
   children: ReactNode
   className?: string
 }) {
-  // A tight grid on a phone, where the tiles are compact cells — see `StatTile`.
-  return <div className={cn('grid grid-cols-2 gap-1.5 sm:gap-4 lg:grid-cols-4', className)}>{children}</div>
+  return (
+    <Card className={cn('relative gap-0 bg-foreground/10 py-0', className)}>
+      {/* The page's hue on the top edge: a tool page wears its activity's
+          colour, and this is where the glance says which page it is. */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 bg-gradient-to-r from-primary/70 via-primary/25 to-transparent"
+      />
+      <div className="grid grid-cols-2 gap-px sm:grid-cols-4">{children}</div>
+    </Card>
+  )
 }
 
 /**

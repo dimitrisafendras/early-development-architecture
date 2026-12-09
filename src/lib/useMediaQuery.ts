@@ -22,3 +22,6 @@ export function useMediaQuery(query: string): boolean {
 
 /** From `lg` up — where the Day dashboard is two columns of fixed height. */
 export const useIsWide = () => useMediaQuery('(min-width: 1024px)')
+
+/** From `sm` up — where a logging form has room for a second button beside the first. */
+export const useFromSm = () => useMediaQuery('(min-width: 640px)')

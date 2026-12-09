@@ -48,7 +48,7 @@ const rank = (time: string) => {
 }
 
 const nextFeedTile = (page: Page) =>
-  page.locator('[data-slot="card"]', { has: page.getByText('Next feed', { exact: true }) })
+  page.locator('[data-slot="stat"]', { has: page.getByText('Next feed', { exact: true }) })
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 5, 10, 13, 30, 0) })
