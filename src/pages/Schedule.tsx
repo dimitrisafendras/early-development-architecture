@@ -24,6 +24,7 @@ import {
   buildDefaultSchedule,
   buildScheduleFromTemplate,
   localizeSlot,
+  newProgramId,
   scheduleForAge,
 } from '../lib/useSchedule'
 import { useBabyAge } from '../components/AgeBadge'
@@ -166,7 +167,7 @@ export default function Schedule() {
         // than at the child's current age: the day on screen came from the
         // built-in schedule, and dating it "from 9 months" would leave a younger
         // sibling — or a re-read of this child's own history — with no cover.
-        const band: AgeSchedule = { id: newBandId(), fromMonths: 0, slots: toSlots(rows) }
+        const band: AgeSchedule = { id: newProgramId(), fromMonths: 0, slots: toSlots(rows) }
         setCustomSchedules([band])
         setActiveId(band.id)
       } else {
@@ -200,7 +201,7 @@ export default function Schedule() {
     const store = useAppStore.getState()
     const all = store.customSchedules
     if (!id) {
-      if (!all.length) store.setCustomSchedules([{ id: newBandId(), fromMonths: 0, slots }])
+      if (!all.length) store.setCustomSchedules([{ id: newProgramId(), fromMonths: 0, slots }])
       return
     }
     const stored = all.find((b) => b.id === id)?.slots
@@ -385,7 +386,7 @@ export default function Schedule() {
             // program from sharing objects with the one it was copied from.
             (customSchedules.find((b) => b.id === activeId)?.slots ?? []).map((slot) => ({ ...slot }))
           : buildDefaultSchedule(t, fromMonths)
-    const band: AgeSchedule = { id: newBandId(), fromMonths, slots }
+    const band: AgeSchedule = { id: newProgramId(), fromMonths, slots }
     setCustomSchedules(sortSchedules([...customSchedules, band]))
     load(slots, band.id)
   }
@@ -401,7 +402,7 @@ export default function Schedule() {
     let from = 0
     const bands: AgeSchedule[] = dayTemplates.map((template) => {
       const band: AgeSchedule = {
-        id: newBandId(),
+        id: newProgramId(),
         fromMonths: from,
         slots: buildScheduleFromTemplate(t, template),
       }
@@ -649,11 +650,6 @@ function sameSlots(a: ScheduleSlot[], b: ScheduleSlot[]): boolean {
       )
     })
   )
-}
-
-/** Ids only need to be unique within one device's saved list. */
-function newBandId(): string {
-  return `band-${Math.random().toString(36).slice(2, 9)}`
 }
 
 /**

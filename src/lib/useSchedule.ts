@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   ALTERNATE_EPOCH,
   dayTemplateForAge,
@@ -134,4 +134,78 @@ export function useSchedule(): ScheduleSlot[] {
       ? match.slots.map((s) => localizeSlot(t, withDuration(s)))
       : buildDefaultSchedule(t, months)
   }, [custom, t, months])
+}
+
+/** Ids only need to be unique within one child's list of programs. */
+export function newProgramId(): string {
+  return `band-${Math.random().toString(36).slice(2, 9)}`
+}
+
+/**
+ * Write a day to the program `useSchedule` reads — the one in effect for this
+ * child's age.
+ *
+ * For a screen other than `/schedule` that changes the plan (the feed interval
+ * on `/feed`). It goes through `setCustomSchedules`, so the list is marked as
+ * not yet saved and `scheduleSync` writes it to the child's account row.
+ *
+ * With no program for this age the day on screen was the built-in one, and
+ * the first change makes it a program from 0 months — the same thing the first
+ * edit on `/schedule` does, and for the same reason: dated from the child's
+ * age today it would leave a younger sibling with no cover.
+ *
+ * `planned`, `logged` and `loggedNote` belong to the live day and are never
+ * stored; they are taken off here so that a caller can not save them by
+ * mistake.
+ */
+export function useSaveSchedule(): (slots: ScheduleSlot[]) => void {
+  const months = useBabyAge()?.months ?? null
+  return useCallback(
+    (slots: ScheduleSlot[]) => {
+      const clean = slots.map(({ planned: _planned, logged: _logged, loggedNote: _note, ...slot }) => slot)
+      const store = useAppStore.getState()
+      const list = store.customSchedules
+      const match = scheduleForAge(list, months)
+      store.setCustomSchedules(
+        match
+          ? list.map((program) => (program.id === match.id ? { ...program, slots: clean } : program))
+          : [...list, { id: newProgramId(), fromMonths: 0, slots: clean }],
+      )
+    },
+    [months],
+  )
+}
+
+/**
+ * A change to the plan from a tool page, with a way back.
+ *
+ * The feed interval on `/feed`, the awake time on `/sleep` and the sessions on
+ * `/tracker` are the same transaction: show the day that will be saved, save
+ * it on Apply (`useSaveSchedule`), and offer Undo. Undo puts back the whole
+ * list of programs as it was, while the screen is open and the account has
+ * not replaced the list in between (`scheduleRev`).
+ */
+export function usePlanChange(): {
+  plan: ScheduleSlot[]
+  apply: (slots: ScheduleSlot[]) => void
+  canUndo: boolean
+  undo: () => void
+} {
+  const plan = useSchedule()
+  const save = useSaveSchedule()
+  const rev = useAppStore((s) => s.scheduleRev)
+  const [before, setBefore] = useState<{ list: AgeSchedule[]; rev: number } | null>(null)
+  return {
+    plan,
+    apply: (slots) => {
+      setBefore({ list: useAppStore.getState().customSchedules, rev })
+      save(slots)
+    },
+    canUndo: before != null && before.rev === rev,
+    undo: () => {
+      if (!before) return
+      useAppStore.getState().setCustomSchedules(before.list)
+      setBefore(null)
+    },
+  }
 }

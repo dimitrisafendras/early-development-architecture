@@ -14,6 +14,7 @@ import {
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { TummyConsole } from '../components/TummyConsole'
+import { SessionPlanCard } from '../components/SessionPlanCard'
 import { SessionFields, draftFromSession, newSessionDraft } from '../components/SessionFields'
 import { StatTile } from '../components/StatTile'
 import { HistoryList } from '../components/HistoryList'
@@ -193,7 +194,9 @@ export default function Tracker() {
         </Card>
       }
       detail={
-        <WidgetSplit>
+        <>
+          <SessionPlanCard kind={movement ? 'active' : 'tummy'} />
+          <WidgetSplit>
           <WidgetCard
             icon={<Timer />}
             title={t.tracker.historyTitle}
@@ -271,6 +274,7 @@ export default function Tracker() {
             <TummyWeekChart tool="tummy" labels={weekLabels} minutes={weekMinutes} target={target} />
           </WidgetCard>
         </WidgetSplit>
+        </>
       }
     />
   )
