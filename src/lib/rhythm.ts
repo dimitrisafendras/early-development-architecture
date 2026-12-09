@@ -83,6 +83,26 @@ export function feedIntervalOf(slots: ScheduleSlot[]): number | null {
   return rhythmOf(slots)?.interval ?? null
 }
 
+/**
+ * What the live day holds the next feed to (`shiftScheduleToLog`), or `null`
+ * for a day with no interval: there a logged feed is the end of a meal and
+ * the nap after it has its own clock.
+ *
+ * On a day counted on one interval — every gap is the interval but one, the
+ * night or the remainder — it is the interval: the next feed is never sooner
+ * than that after the last one, so the short gap that such a day leaves
+ * (17:30 to 19:00 at 2 h 30) is in the plan and not in the day as it runs. A
+ * day with gaps of its own (a feed at 07:00, 12:30 and 16:00) has no such
+ * number: 0, and each feed is one planned gap after the one before.
+ */
+export function feedFloorOf(slots: ScheduleSlot[]): number | null {
+  const rhythm = rhythmOf(slots)
+  if (!rhythm) return null
+  const ranks = rhythm.feeds.map((slot) => clockRank(slot.time))
+  const odd = ranks.filter((rank, i) => (i + 1 < ranks.length ? ranks[i + 1] : ranks[0] + DAY) - rank !== rhythm.interval)
+  return odd.length <= 1 ? rhythm.interval : 0
+}
+
 /** The clock time of the feed that keeps its time when the interval changes. */
 export function feedAnchorOf(slots: ScheduleSlot[]): string | null {
   const rhythm = rhythmOf(slots)

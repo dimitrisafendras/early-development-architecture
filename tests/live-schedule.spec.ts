@@ -65,9 +65,13 @@ test('a feed logged early moves the rest of the day with it', async ({ page, isM
   // after it starts there — so that moment, not the feed, is "now".
   await expect(page.getByText('11:15').first()).toBeVisible()
   await expect(page.locator('#moment-head')).toContainText('Play & connect')
-  // What follows keeps its distance from the feed.
+  // What follows the feed starts at the log: the nap is 80 minutes early.
   await expect(page.getByText('12:40').first()).toBeVisible()
-  await expect(page.getByText('14:40').first()).toBeVisible()
+  // The next feed is one planned gap (3 h 30) after the log, not after the
+  // end of a half hour that was over when it was logged: 15:15, not 14:40.
+  // The nap runs to it.
+  await expect(page.getByText('15:15').first()).toBeVisible()
+  await expect(page.getByText('14:40')).toHaveCount(0)
   await expect(page.getByText('16:00')).toHaveCount(0)
   // What came before the log is history and stays where it was.
   await expect(page.getByText('09:00').first()).toBeVisible()
@@ -315,16 +319,20 @@ test('a logged moment says how much, or how long', async ({ page }) => {
   await expect(notes.filter({ hasText: '1h 20m' }).first()).toBeVisible()
 })
 
-test('a feed logged on plan moves nothing, and is still marked as logged', async ({ page }) => {
+test('a feed logged on plan keeps its moments, and the next feed counts from the log', async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 5, 10, 8, 0, 0) })
   await seedStore(page, program)
   await seedFeeds(page, [bottle('f1', 7, 28)])
   await page.goto('')
   await hideOverlays(page)
 
-  await expect(page.locator('#day-shift-note')).toHaveCount(0)
+  // The feed and the nap after it are where the program has them.
   await expect(page.locator('[data-logged-note]').first()).toHaveText('07:28 · Bottle · 120 ml')
-  await expect(page.getByText('12:30').first()).toBeVisible()
+  await expect(page.getByText('07:00').first()).toBeVisible()
+  await expect(page.getByText('09:00').first()).toBeVisible()
+  // The next feed is one planned gap (5 h 30) after the stamp.
+  await expect(page.getByText('12:58').first()).toBeVisible()
+  await expect(page.getByText('12:30')).toHaveCount(0)
 })
 
 test('the next feed is one time, on the timeline and on the feed log', async ({ page }) => {
@@ -352,7 +360,7 @@ test('the next feed is one time, on the timeline and on the feed log', async ({ 
 })
 
 test('an overdue feed is now, not skipped', async ({ page }) => {
-  // Fed at 11:45, so the afternoon feed is due 14:40 — and it is 16:30. The
+  // Fed at 11:45, so the afternoon feed is due 15:15 — and it is 16:30. The
   // tile must not move on to a feed that is hours away.
   await page.clock.install({ time: new Date(2026, 5, 10, 16, 30, 0) })
   await seedStore(page, program)
@@ -360,7 +368,7 @@ test('an overdue feed is now, not skipped', async ({ page }) => {
   await page.goto('feed')
   await hideOverlays(page)
   await expect(nextFeedTile(page)).toContainText('Now')
-  await expect(nextFeedTile(page)).toContainText('· 14:40')
+  await expect(nextFeedTile(page)).toContainText('· 15:15')
 })
 
 test('a feed from another device moves the next feed at once, not at the next tick', async ({
@@ -395,5 +403,65 @@ test('a feed from another device moves the next feed at once, not at the next ti
   })
 
   await expect(page.locator('#feed-history')).toContainText('120 ml')
-  await expect(nextFeedTile(page)).toContainText('· 14:40')
+  await expect(nextFeedTile(page)).toContainText('· 15:15')
+})
+
+/**
+ * A feed every 2 h 30 counted from 19:00, with a sleep to the next feed: the
+ * day `planFeedInterval` saves. Ten feeds, and what does not divide is the one
+ * short gap from 17:30 to 19:00.
+ */
+const everyTwoAndAHalf = (() => {
+  const feeds = ['07:30', '10:00', '12:30', '15:00', '17:30', '19:00', '21:30', '00:00', '02:30', '05:00']
+  const plus30 = (time: string) => {
+    const [h, m] = time.split(':').map(Number)
+    const at = (h * 60 + m + 30) % 1440
+    return `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`
+  }
+  return {
+    customSchedules: [
+      {
+        id: 'a',
+        fromMonths: 0,
+        slots: feeds.flatMap((time) => [
+          { time, type: 'feed', mins: 30, title: 'Milk', detail: '' },
+          { time: plus30(time), type: 'sleep', mins: time === '17:30' ? 60 : 120, title: 'Rest', detail: '' },
+        ]),
+      },
+    ],
+  }
+})()
+
+test('on a day with a feed interval, the next feed is one interval after the last one', async ({ page }) => {
+  // The report this exists for: a feed every 2 h 30, a feed logged at 16:24,
+  // and "Next feed 17:24". The log was matched to the 17:30 feed, the feed
+  // after that one is the 19:00 one, an hour and a half later, and the feed's
+  // own half hour came off that. One hour after a feed is not 2 h 30.
+  await page.clock.install({ time: new Date(2026, 5, 10, 16, 28, 0) })
+  await seedStore(page, everyTwoAndAHalf)
+  await seedFeeds(page, [bottle('f1', 16, 24)])
+  await page.goto('feed')
+  await hideOverlays(page)
+  await expect(nextFeedTile(page)).toContainText('· 18:54')
+  await expect(nextFeedTile(page)).toContainText('2h 26m')
+
+  // The day moved with it: the feeds after that one are 2 h 30 apart too, and
+  // the sleep that is "now" runs to the next feed.
+  await page.goto('')
+  await hideOverlays(page)
+  await expect(page.locator('#moment-head')).toContainText('Sleep')
+  await expect(page.getByText('18:54').first()).toBeVisible()
+  await expect(page.getByText('21:24').first()).toBeVisible()
+  await expect(page.getByText('17:24')).toHaveCount(0)
+})
+
+test('a feed between two planned ones counts the same way, whichever it is matched to', async ({ page }) => {
+  // 16:10 is nearer to the 15:00 feed than to the 17:30 one. The next feed is
+  // still 2 h 30 after the log, and not 2 h (the gap less the feed's length).
+  await page.clock.install({ time: new Date(2026, 5, 10, 16, 15, 0) })
+  await seedStore(page, everyTwoAndAHalf)
+  await seedFeeds(page, [bottle('f1', 16, 10)])
+  await page.goto('feed')
+  await hideOverlays(page)
+  await expect(nextFeedTile(page)).toContainText('· 18:40')
 })
