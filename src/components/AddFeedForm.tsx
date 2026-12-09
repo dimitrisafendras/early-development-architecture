@@ -10,6 +10,7 @@ import { SegmentedGroup } from '@/components/ui/segmented-group'
 import { MissingValuesDialog } from './MissingValuesDialog'
 import { nowDateTimeKey } from '../lib/dates'
 import { useFieldLabels } from '../lib/useFieldLabels'
+import { useFromSm } from '../lib/useMediaQuery'
 import { useNow } from '../lib/useNow'
 import { todayKey } from '../lib/schedule'
 import type { FeedMethod } from '../lib/db'
@@ -31,8 +32,9 @@ export interface AddFeedInput {
  * note behind a toggle, then `Log feed` on a row of its own — the one filled
  * button in the form. There was a strip above it that named the previous feed
  * with `Repeat last` and `Copy last`; it was removed on request. The repeat is
- * now a `secondary` button under `Log feed` that says what it logs. The previous feed still sets the placeholder of the
- * amount.
+ * now a `secondary` button that says what it logs: beside `Log feed` from
+ * `sm`, under it on a phone. The previous feed still sets the placeholder of
+ * the amount.
  *
  * **Below `sm` it is three rows and the button**, so the page fits a phone
  * screen with no scroll: the labels of the amount and the time are `sr-only`
@@ -55,6 +57,7 @@ export function AddFeedForm({
 }) {
   const tf = useT().feed
   const fields = useFieldLabels()
+  const fromSm = useFromSm()
   const [method, setMethod] = useState<FeedMethod>('bottle')
   const [amount, setAmount] = useState<number | null>(null)
   const [minutes, setMinutes] = useState<number | null>(null)
@@ -106,20 +109,25 @@ export function AddFeedForm({
   }
 
   /**
-   * The two buttons that end the form, one under the other. "Log feed" is
-   * the `cta` at `lg`; the repeat is `secondary` under it, one size down
-   * (`md`), so the eye lands on "Log feed" first and a small phone still shows
-   * both above the tab bar. It was beside "Log feed" for a day; there it had
-   * no room for the method and the amount together.
+   * The two buttons that end the form. "Log feed" is the `cta` at `lg`; the
+   * repeat is `secondary`, so the eye lands on "Log feed" first.
+   *
+   * **From `sm` on the page the repeat stands beside "Log feed"**, on the same
+   * row and at the same size (`lg`: a row is only ever one size). Under it, it
+   * cost a row of the card for a button with a full row of room to its right.
+   * **On a phone, and in the compact form, it stays under**, one size down
+   * (`md`): beside "Log feed" there it had no room for the method and the
+   * amount together, and a small phone must still show both above the tab bar.
+   * The size follows the layout, so it comes from `useFromSm` and not a class.
    */
   const actions = (wide: boolean) => (
-    <div className={cn('flex flex-col gap-2', wide && 'sm:w-64 sm:self-start')}>
+    <div className={cn('flex flex-col gap-2', wide && 'sm:flex-row sm:items-center')}>
       <Button
         type="submit"
         variant="cta"
         size="lg"
         disabled={busy}
-        className="w-full"
+        className={cn('w-full', wide && 'sm:w-64')}
       >
         <Milk className="mr-2 size-4" /> {tf.save}
       </Button>
@@ -127,10 +135,10 @@ export function AddFeedForm({
         <Button
           type="button"
           variant="secondary"
-          size="md"
+          size={wide && fromSm ? 'lg' : 'md'}
           disabled={busy}
           onClick={() => void submitLast()}
-          className="w-full min-w-0"
+          className={cn('w-full min-w-0', wide && 'sm:w-auto')}
         >
           <Repeat className="mr-1.5 size-4" /> {tf.repeatLast.replace('{what}', lastWhat)}
         </Button>
@@ -365,8 +373,8 @@ export function AddFeedForm({
         )}
 
       </div>
-      {/* On a row of its own, so it can be `lg` while the fields stay `md`:
-          full width on a phone, wide enough from `sm` to stay the obvious
+      {/* On a row apart from the fields, so it can be `lg` while they stay
+          `md`: full width on a phone, wide enough from `sm` to stay the obvious
           thing to press — the same shape as the tracker's Start. */}
       {actions(true)}
     </form>

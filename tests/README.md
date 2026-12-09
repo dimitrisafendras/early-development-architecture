@@ -62,8 +62,9 @@ and can be left with `Escape` or answered with "Log without it"; no field is
 marked invalid.
 
 Two more are about the shape of `/feed`: the form has one filled button
-("Log feed", on a row of its own; no "Repeat last feed"), and on a phone the
-four tiles are short and the clock time in a tile is not cut. A third holds
+("Log feed"; the repeat is under it on a phone and beside it from `sm`), on a
+tablet the four readings of the glance strip are one short row, and on a
+phone the strip is short and the clock time in a reading is not cut. A third holds
 the phone to its promise: on a 360x640 screen "Log feed", "Start sleep" and
 "Start session" are above the tab bar with no scroll.
 

@@ -290,7 +290,7 @@ async function seedSleeps(page: import('@playwright/test').Page, rows: unknown[]
 }
 
 const nextFeedTile = (page: import('@playwright/test').Page) =>
-  page.locator('[data-slot="card"]', { has: page.getByText('Next feed', { exact: true }) })
+  page.locator('[data-slot="stat"]', { has: page.getByText('Next feed', { exact: true }) })
 
 test('a logged moment says how much, or how long', async ({ page }) => {
   // "Logged" said that something happened and nothing about what: the amount
@@ -355,7 +355,7 @@ test('the next feed is one time, on the timeline and on the feed log', async ({ 
   await expect(nextFeedTile(page)).toContainText('· 17:40')
   await expect(nextFeedTile(page)).toContainText('1h 36m')
   // The tile beside it gives its clock time the same way.
-  const since = page.locator('[data-slot="card"]', { has: page.getByText('Since last feed', { exact: true }) })
+  const since = page.locator('[data-slot="stat"]', { has: page.getByText('Since last feed', { exact: true }) })
   await expect(since).toContainText('· 15:02')
 })
 
