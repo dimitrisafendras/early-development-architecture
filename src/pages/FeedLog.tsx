@@ -4,6 +4,7 @@ import { useBabyAge } from '../components/AgeBadge'
 import { AddFeedForm } from '../components/AddFeedForm'
 import { SegmentedGroup } from '@/components/ui/segmented-group'
 import { FeedProgress } from '../components/FeedProgress'
+import { FeedIntervalCard } from '../components/FeedIntervalCard'
 import { StatTile } from '../components/StatTile'
 import { WidgetPage, WidgetCard, WidgetStatGrid, WidgetSplit } from '../components/WidgetPage'
 import { HistoryList } from '../components/HistoryList'
@@ -171,7 +172,12 @@ export default function FeedLog() {
         </Card>
       }
       detail={
-        feed.feeds.length > 0 ? (
+        <>
+        {/* How often the program plans a feed, and the one place outside
+            `/schedule` that changes it. In the detail tier: nothing is added
+            above "Log feed". */}
+        <FeedIntervalCard />
+        {feed.feeds.length > 0 ? (
           <WidgetSplit>
             {historyCard}
             <WidgetCard icon={<Milk />} title={tf.averagesTitle} contentClassName="flex flex-col gap-4">
@@ -231,7 +237,8 @@ export default function FeedLog() {
           </WidgetSplit>
         ) : (
           historyCard
-        )
+        )}
+        </>
       }
     />
   )

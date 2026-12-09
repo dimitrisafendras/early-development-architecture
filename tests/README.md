@@ -122,6 +122,29 @@ falls back rather than emptying the editor, a schedule saved before programs
 existed is migrated rather than lost, and nine segments **never widen the page
 on a phone** (the axis scrolls inside itself; the shell must not).
 
+### `feed-interval.spec.ts` — the feed interval on `/feed`
+The card shows the interval of the program and writes nothing until Apply. A
+new interval rebuilds the program: the feeds are counted from the one that
+keeps its time, there is a sleep after each feed cut to its gap, the wash
+before the bedtime feed is still before it, and no moment runs into the next
+one. The Next feed tile and the Day timeline follow with no reload. Undo puts
+the programs back. With no program saved the built-in day becomes one (from 0
+months), and what follows a feed keeps its distance from it. A moment that has
+no room is named before it is saved. A day with solid meals has no card, and a
+day with a night gets no feed in the night.
+
+The arithmetic of `planFeedInterval` is held through the program that the
+screen saves, because the repo has no unit-test runner.
+
+### `plan-tuning.spec.ts` — the awake time on `/sleep`, the sessions on `/tracker`
+The two other cards that change the day program. The awake time moves the start
+of each nap, keeps its end, and leaves the feeds and the night; a new feed
+interval keeps it; a day with solid meals has no card. Sessions are added
+before a nap, which starts later; a longer session takes its time from that
+nap; a removed session gives it back; the night gets none, and the card says
+when the day can not give all that was asked. Both write nothing until Apply,
+and Undo puts the programs back.
+
 ### `design.spec.ts` — design-system invariants
 The eight activity hues are distinct and no two are closer than 25° in OKLCH
 hue (`care` and `feed` once sat 22° apart and read as one colour at 16px); those

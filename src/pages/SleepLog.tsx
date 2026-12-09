@@ -5,6 +5,7 @@ import { StatTile } from '../components/StatTile'
 import { HistoryList } from '../components/HistoryList'
 import { SleepConsole } from '../components/SleepConsole'
 import { AddSleepForm } from '../components/AddSleepForm'
+import { AwakeTimeCard } from '../components/AwakeTimeCard'
 import { WidgetPage, WidgetCard, WidgetStatGrid, WidgetSplit } from '../components/WidgetPage'
 import { TummyWeekChart } from '../components/charts'
 import { Badge } from '@/components/ui/badge'
@@ -153,7 +154,9 @@ export default function SleepLog() {
         </Card>
       }
       detail={
-        log.sleeps.length > 0 ? (
+        <>
+          <AwakeTimeCard />
+          {log.sleeps.length > 0 ? (
           <WidgetSplit>
             {historyCard}
             <WidgetCard icon={<MoonStar />} title={tsl.weekTitle}>
@@ -173,7 +176,8 @@ export default function SleepLog() {
           </WidgetSplit>
         ) : (
           historyCard
-        )
+        )}
+        </>
       }
     />
   )
