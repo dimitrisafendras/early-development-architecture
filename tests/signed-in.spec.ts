@@ -385,6 +385,148 @@ test('a measurement with a weight alone keeps the last height and head', async (
   }
 })
 
+test('a saved measurement can be corrected: a value, then its date', async ({ page }, testInfo) => {
+  // A measurement could be added and deleted, but a wrong one could not be
+  // put right: 72 kg typed for 7.2 stayed on the chart until the row was
+  // deleted and entered again. The pencil opens the row's date and its three
+  // values. Four claims: the list and the tile follow the edit; a cleared
+  // field takes the value of the row before it, as an empty field of the add
+  // form does; with all three cleared the form asks; and a correction from
+  // the other parent arrives with no reload.
+  test.skip(testInfo.project.name !== 'chromium', 'writes to the shared fixture account')
+
+  // The older child: the test above reads the younger one's newest height
+  // while this row is on file.
+  const partner = await otherParent(FIXTURES.older)
+  const today = dayKey(0)
+  const yesterday = dayKey(-1)
+  // What a cleared field of a row dated yesterday falls back to.
+  const { data: before } = await partner.client
+    .from('baby_measurements')
+    .select('height_cm, head_cm')
+    .eq('baby_id', partner.baby.id)
+    .lte('measured_on', yesterday)
+    .not('height_cm', 'is', null)
+    .not('head_cm', 'is', null)
+    .order('measured_on', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .single()
+  expect(before).not.toBeNull()
+
+  // Values no fixture row has, so the row cannot be mistaken for one. Dated
+  // today and entered last, it is the child's newest measurement.
+  const { data: row, error } = await partner.client
+    .from('baby_measurements')
+    .insert({
+      owner: partner.userId,
+      baby_id: partner.baby.id,
+      household_id: partner.baby.household_id,
+      measured_on: today,
+      weight_kg: 9.11,
+      height_cm: 71.1,
+      head_cm: 44.1,
+    })
+    .select('id')
+    .single()
+  expect(error).toBeNull()
+  const id = row!.id as string
+
+  try {
+    await signIn(page)
+    await selectBaby(page, FIXTURES.older)
+    const saved = (weight: string) => page.locator('li').filter({ hasText: weight })
+    const latest = page.locator('[data-slot="card"]', {
+      has: page.getByText('Latest weight', { exact: true }),
+    })
+    const save = page.getByRole('button', { name: 'Save', exact: true })
+    await expect(saved('9.11 kg')).toBeVisible({ timeout: NET })
+    await expect(latest).toContainText('9.11 kg')
+
+    // A value. The form opens on what the row holds.
+    await saved('9.11 kg').getByRole('button', { name: 'Edit' }).click()
+    await expect(page.locator(`#m-${id}-weight`)).toHaveValue('9.11')
+    await expect(page.locator(`#m-${id}-height`)).toHaveValue('71.1')
+    await setNumberInput(page, `m-${id}-weight`, 9.22)
+    await save.click()
+    await expect(saved('9.22 kg')).toBeVisible({ timeout: NET })
+    await expect(saved('9.22 kg')).toContainText('71.1 cm')
+    await expect(saved('9.22 kg')).toContainText('44.1 cm ⌀')
+    // The tile and the charts are drawn from the same rows as the list.
+    await expect(latest).toContainText('9.22 kg')
+    // Cancel leaves the row as it was.
+    await saved('9.22 kg').getByRole('button', { name: 'Edit' }).click()
+    await setNumberInput(page, `m-${id}-weight`, 1.23)
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(saved('9.22 kg')).toBeVisible()
+
+    // The date, with all three values cleared. The quick pick and not a day
+    // cell: on the first of a month, yesterday is not in the month on show.
+    await saved('9.22 kg').getByRole('button', { name: 'Edit' }).click()
+    await page.locator(`#m-${id}-date`).click()
+    await page.getByRole('button', { name: 'Yesterday', exact: true }).click()
+    for (const measure of ['weight', 'height', 'head']) {
+      await clearNumberInput(page, `m-${id}-${measure}`)
+    }
+    // An empty field shows the value it will take: the row before it.
+    await expect(page.locator(`#m-${id}-height`)).toHaveAttribute(
+      'placeholder',
+      String(before!.height_cm),
+    )
+    // Nothing is measured, so the form asks. One value is an answer.
+    await save.click()
+    const ask = page.getByRole('dialog')
+    await expect(ask.getByRole('heading', { name: 'What did you measure?' })).toBeVisible()
+    await setNumberInput(page, `ask-${id}-weight`, 9.22)
+    await ask.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(ask).toHaveCount(0, { timeout: NET })
+    await expect(saved('9.22 kg')).toContainText(`${before!.height_cm} cm`, { timeout: NET })
+    await expect(saved('9.22 kg')).toContainText(`${before!.head_cm} cm ⌀`)
+
+    // What the account has, and not only what this page shows.
+    const { data: stored } = await partner.client
+      .from('baby_measurements')
+      .select('measured_on, weight_kg, height_cm, head_cm')
+      .eq('id', id)
+      .single()
+    expect(stored).toEqual({
+      measured_on: yesterday,
+      weight_kg: 9.22,
+      height_cm: before!.height_cm,
+      head_cm: before!.head_cm,
+    })
+
+    // It is there after a reload, and a correction made on another device
+    // arrives without one.
+    const live = liveReady(page)
+    await page.reload()
+    await hideOverlays(page)
+    await expect(saved('9.22 kg')).toBeVisible({ timeout: NET })
+    await live
+    await partner.client.from('baby_measurements').update({ weight_kg: 9.33 }).eq('id', id)
+    await expect(saved('9.33 kg')).toBeVisible({ timeout: NET })
+  } finally {
+    await partner.client.from('baby_measurements').delete().eq('id', id)
+  }
+})
+
+/** A calendar day as the app keys it (`YYYY-MM-DD`, local), `offset` days from today. */
+function dayKey(offset: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + offset)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Empty a `NumberInput` the way a person does — see `setNumberInput`. */
+async function clearNumberInput(page: import('@playwright/test').Page, id: string) {
+  const field = page.locator(`#${id}`)
+  await field.click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Tab')
+  await expect(field).toHaveValue('')
+}
+
 /**
  * The other parent, on "another device": a client of its own, signed in as
  * the co-parent, that writes to the database directly.

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Baby as BabyIcon, Trash2, Ruler, Weight, Pencil } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Baby as BabyIcon, Trash2, Ruler, Weight, Pencil, Check } from 'lucide-react'
 import { ChoiceGroup } from '../components/ChoiceGroup'
 import { SegmentedGroup } from '@/components/ui/segmented-group'
 import { EmptyState } from '../components/EmptyState'
@@ -24,6 +24,7 @@ import { ageInMonths, todayKey } from '../lib/schedule'
 import {
   listMeasurements,
   addMeasurement,
+  updateMeasurement,
   deleteMeasurement,
   type Measurement,
   type Baby as BabyRecord,
@@ -267,13 +268,19 @@ function BabyDetail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [babyId])
 
-  // The other parent added or removed a measurement — see `liveSync.ts`. No
-  // loading state: the list on screen stays until the new one is here.
-  const reloadRemote = useCallback(() => {
-    listMeasurements(babyId)
-      .then(setRows)
-      .catch(() => {})
+  // Read the list again with no loading state: the list on screen stays until
+  // the new one is here. An edit uses it too. `refresh` puts skeletons in the
+  // place of the list, which sends a caregiver who corrected a row far down
+  // the history back to the top of it.
+  const reload = useCallback(async () => {
+    setRows(await listMeasurements(babyId))
   }, [babyId])
+
+  // The other parent added, corrected or removed a measurement — see
+  // `liveSync.ts`.
+  const reloadRemote = useCallback(() => {
+    reload().catch(() => {})
+  }, [reload])
   useRemoteChanges('baby_measurements', reloadRemote)
 
   // Each chart is drawn over the rows that have *its* value. One shared axis
@@ -332,28 +339,13 @@ function BabyDetail({
               <GlassScrollArea className="max-h-[18rem]">
                 <ul className="divide-y divide-border pr-1">
                   {[...rows].reverse().map((r) => (
-                    <li key={r.id} className="flex items-center justify-between py-2.5 text-sm">
-                      <span className="text-muted-foreground">
-                        {formatDateKey(r.measured_on, locale)}
-                      </span>
-                      <span className="flex items-center gap-4">
-                        <span className="text-foreground">
-                          {r.weight_kg != null && <span className="mr-3">{r.weight_kg} kg</span>}
-                          {r.height_cm != null && <span className="mr-3">{r.height_cm} cm</span>}
-                          {r.head_cm != null && <span>{r.head_cm} cm ⌀</span>}
-                        </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={t.baby.delete}
-                          onClick={() => void deleteMeasurement(r.id).then(refresh)}
-                          className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </span>
-                    </li>
+                    <MeasurementRow
+                      key={r.id}
+                      row={r}
+                      rows={rows}
+                      onSaved={reload}
+                      onRemove={() => void deleteMeasurement(r.id).then(refresh)}
+                    />
                   ))}
                 </ul>
               </GlassScrollArea>
@@ -509,14 +501,327 @@ function EditBabyForm({
   )
 }
 
+/** The three values of one measurement, as a form holds them. */
+type Measures = { weight: number | null; height: number | null; head: number | null }
+const NO_MEASURES: Measures = { weight: null, height: null, head: null }
+const isEmpty = (m: Measures) => m.weight === null && m.height === null && m.head === null
+
+/**
+ * The three values of a measurement as three labelled steppers — one
+ * definition for the add form, the edit row and the question each of them asks
+ * when all three are empty. Before this the steps and the scales were written
+ * out once for each of those places.
+ *
+ * It renders three cells and no wrapper, so the caller's grid or column lays
+ * them out beside its own date field.
+ *
+ * An empty field shows the value it takes on save (`last`) as its placeholder,
+ * and the caps start from it.
+ *
+ * The three `indicator*` scales are read-outs, not limits: they span the
+ * plausible range of the first three years (WHO 0–36 months, boys and girls,
+ * roughly 3rd–97th centile, rounded outward), so the bar under the value says
+ * "about here in the range" while you step. Weight starts at 0 because a
+ * newborn's 3kg genuinely belongs near the bottom of 0–15; height and head
+ * start at their floors (40cm, 30cm), or every real reading would sit
+ * two-thirds along and barely move.
+ */
+function MeasureFields({
+  idPrefix,
+  value,
+  onChange,
+  last,
+}: {
+  /** The ids are `${idPrefix}-weight`, `-height` and `-head`. */
+  idPrefix: string
+  value: Measures
+  onChange: (patch: Partial<Measures>) => void
+  last: Measures
+}) {
+  const t = useT()
+  const fields = useFieldLabels()
+  const text = (n: number | null) => (n === null ? undefined : String(n))
+
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${idPrefix}-weight`}>{t.baby.weightLabel}</Label>
+        <NumberInput
+          id={`${idPrefix}-weight`}
+          value={value.weight}
+          onValueChange={(weight) => onChange({ weight })}
+          placeholder={text(last.weight)}
+          startFrom={last.weight ?? undefined}
+          floor={0}
+          step={0.1}
+          smallStep={0.01}
+          indicatorMax={20}
+          {...fields.stepper}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${idPrefix}-height`}>{t.baby.heightLabel}</Label>
+        <NumberInput
+          id={`${idPrefix}-height`}
+          value={value.height}
+          onValueChange={(height) => onChange({ height })}
+          placeholder={text(last.height)}
+          startFrom={last.height ?? undefined}
+          floor={0}
+          step={0.5}
+          smallStep={0.1}
+          indicatorMin={40}
+          indicatorMax={110}
+          {...fields.stepper}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${idPrefix}-head`}>{t.baby.headLabel}</Label>
+        <NumberInput
+          id={`${idPrefix}-head`}
+          value={value.head}
+          onValueChange={(head) => onChange({ head })}
+          placeholder={text(last.head)}
+          startFrom={last.head ?? undefined}
+          floor={0}
+          step={0.5}
+          smallStep={0.1}
+          indicatorMin={30}
+          indicatorMax={55}
+          {...fields.stepper}
+        />
+      </div>
+    </>
+  )
+}
+
+/**
+ * One measurement in the history. The pencil opens the same inline edit as a
+ * row of `/feed` (`FeedRow`): the fields in the place of the row, then Save
+ * and Cancel.
+ *
+ * The form is a component of its own that is there only while the row is
+ * edited, so it opens on the row as it is *now*. State kept on the row itself
+ * would open on the values from when the list was first drawn, and miss a
+ * correction the other parent made in between.
+ */
+function MeasurementRow({
+  row,
+  rows,
+  onSaved,
+  onRemove,
+}: {
+  row: Measurement
+  /** The child's measurements, oldest first. */
+  rows: Measurement[]
+  onSaved: () => Promise<void>
+  onRemove: () => void
+}) {
+  const t = useT()
+  const locale = useDateLocale()
+  const [editing, setEditing] = useState(false)
+
+  if (editing) {
+    return (
+      // `px-1`: the scroll area cuts at its edge, and a focus ring is drawn
+      // 3px outside its field.
+      <li className="px-1 py-3">
+        <EditMeasurementForm
+          row={row}
+          rows={rows}
+          onSaved={async () => {
+            await onSaved()
+            setEditing(false)
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      </li>
+    )
+  }
+
+  return (
+    <li className="flex items-center justify-between gap-3 py-2.5 text-sm">
+      <span className="text-muted-foreground">{formatDateKey(row.measured_on, locale)}</span>
+      <span className="flex items-center gap-1.5">
+        {/* The values wrap among themselves on a narrow phone, so the two
+            buttons stay on the row and at its end. */}
+        <span className="mr-1.5 flex flex-wrap justify-end gap-x-3 text-foreground">
+          {row.weight_kg != null && <span>{row.weight_kg} kg</span>}
+          {row.height_cm != null && <span>{row.height_cm} cm</span>}
+          {row.head_cm != null && <span>{row.head_cm} cm ⌀</span>}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t.common.edit}
+          onClick={() => setEditing(true)}
+          className="shrink-0 text-muted-foreground hover:text-foreground"
+        >
+          <Pencil className="size-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t.baby.delete}
+          onClick={onRemove}
+          className="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+        >
+          <Trash2 className="size-4" />
+        </Button>
+      </span>
+    </li>
+  )
+}
+
+/** The end of the screen that the phone's tab bar covers, in px. */
+const TAB_BAR_ROOM = 96
+
+/**
+ * Correct a saved measurement: its date and its three values.
+ *
+ * **An empty field means here what it means in the add form.** The fields open
+ * on the row's own values. One that the caregiver clears takes the newest
+ * value of the *other* rows on or before the row's date, and shows it first as
+ * its placeholder — so a value entered by mistake goes back to what the row
+ * would hold if nobody had typed it. With no earlier value the row keeps none
+ * for that measure. With all three empty nothing was measured, and the form
+ * asks (`MissingValuesDialog`), as the add form does.
+ *
+ * The note of the row is not here and is not changed.
+ */
+function EditMeasurementForm({
+  row,
+  rows,
+  onSaved,
+  onCancel,
+}: {
+  row: Measurement
+  /** The child's measurements, oldest first. */
+  rows: Measurement[]
+  onSaved: () => Promise<void>
+  onCancel: () => void
+}) {
+  const t = useT()
+  const fields = useFieldLabels()
+  const num = (v: number | null) => (v == null ? null : Number(v))
+  const [date, setDate] = useState(row.measured_on)
+  const [values, setValues] = useState<Measures>({
+    weight: num(row.weight_kg),
+    height: num(row.height_cm),
+    head: num(row.head_cm),
+  })
+  const change = (patch: Partial<Measures>) => setValues((v) => ({ ...v, ...patch }))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [ask, setAsk] = useState(false)
+
+  // The history scrolls inside its card, and the form is taller than the row
+  // it replaces: opened on a row near the end of that window, its Save button
+  // was below the cut. So the form comes into view as it opens — with the
+  // least movement first, and to the middle only if that left its end where
+  // the phone's tab bar stands.
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    const el = form.current
+    if (!el) return
+    el.scrollIntoView({ block: 'nearest' })
+    if (el.getBoundingClientRect().bottom > window.innerHeight - TAB_BAR_ROOM) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+  }, [])
+
+  // The other rows only: this row's own values are the ones in the fields.
+  const last = lastValues(
+    rows.filter((r) => r.id !== row.id),
+    date,
+  )
+  const carries =
+    (values.weight === null && last.weight !== null) ||
+    (values.height === null && last.height !== null) ||
+    (values.head === null && last.head !== null)
+  const idPrefix = `m-${row.id}`
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (isEmpty(values)) return setAsk(true)
+    void save()
+  }
+
+  async function save() {
+    setBusy(true)
+    setError('')
+    try {
+      await updateMeasurement(row.id, {
+        measured_on: date,
+        weight_kg: values.weight ?? last.weight,
+        height_cm: values.height ?? last.height,
+        head_cm: values.head ?? last.head,
+      })
+      setAsk(false)
+      // The form is gone after this: the row closes it.
+      await onSaved()
+    } catch {
+      setError(t.baby.error)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form ref={form} onSubmit={submit} className="flex scroll-my-3 flex-col gap-3">
+      <MissingValuesDialog
+        open={ask}
+        onOpenChange={setAsk}
+        title={t.baby.askTitle}
+        description={t.baby.askHint}
+        confirmLabel={busy ? t.baby.saving : t.common.save}
+        canConfirm={!isEmpty(values)}
+        onConfirm={() => void save()}
+        busy={busy}
+      >
+        <div className="flex flex-col gap-3">
+          <MeasureFields idPrefix={`ask-${row.id}`} value={values} onChange={change} last={last} />
+        </div>
+      </MissingValuesDialog>
+      {/* The add form's four fields in the add form's order, so that to
+          correct a measurement is the same interaction as to log one. Two
+          columns on a phone, one row from `sm`. */}
+      <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-4">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${idPrefix}-date`}>{t.baby.dateLabel}</Label>
+          <DatePicker
+            id={`${idPrefix}-date`}
+            value={date}
+            onValueChange={setDate}
+            max={todayKey()}
+            {...fields.datePicker}
+          />
+        </div>
+        <MeasureFields idPrefix={idPrefix} value={values} onChange={change} last={last} />
+      </div>
+      {carries && <p className="text-xs text-muted-foreground">{t.baby.carryHint}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <div className="flex items-center gap-2">
+        <Button type="submit" disabled={busy}>
+          <Check className="mr-1.5 size-4" /> {busy ? t.baby.saving : t.common.save}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {t.common.cancel}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 /**
  * The newest value of each measure on or before `date`.
  *
  * "Before" and not "newest of all": a measurement entered for last month must
  * take what was true then, not what was measured last week.
  */
-function lastValues(rows: Measurement[], date: string) {
-  const last = { weight: null as number | null, height: null as number | null, head: null as number | null }
+function lastValues(rows: Measurement[], date: string): Measures {
+  const last: Measures = { ...NO_MEASURES }
   // `rows` are oldest first, so a later row replaces an earlier one.
   for (const r of rows) {
     if (r.measured_on > date) continue
@@ -542,9 +847,8 @@ function AddMeasurementForm({
   const t = useT()
   const fields = useFieldLabels()
   const [date, setDate] = useState(todayKey())
-  const [weight, setWeight] = useState<number | null>(null)
-  const [height, setHeight] = useState<number | null>(null)
-  const [head, setHead] = useState<number | null>(null)
+  const [values, setValues] = useState<Measures>(NO_MEASURES)
+  const change = (patch: Partial<Measures>) => setValues((v) => ({ ...v, ...patch }))
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -552,7 +856,7 @@ function AddMeasurementForm({
   // "Save measurement" with nothing measured used to do nothing at all — no
   // save and no word about why. It asks now: see `MissingValuesDialog`.
   const [ask, setAsk] = useState(false)
-  const empty = weight === null && height === null && head === null
+  const empty = isEmpty(values)
 
   // **A field left empty keeps its last value.** One visit weighs the child
   // and does not measure the height; the row must still say how tall they
@@ -560,7 +864,6 @@ function AddMeasurementForm({
   // shows the value it will take as its placeholder, and the caps start from
   // it. With all three empty nothing was measured, and the form still asks.
   const last = lastValues(rows, date)
-  const text = (n: number | null) => (n === null ? undefined : String(n))
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -575,15 +878,13 @@ function AddMeasurementForm({
       await addMeasurement({
         baby_id: babyId,
         measured_on: date,
-        weight_kg: weight ?? last.weight,
-        height_cm: height ?? last.height,
-        head_cm: head ?? last.head,
+        weight_kg: values.weight ?? last.weight,
+        height_cm: values.height ?? last.height,
+        head_cm: values.head ?? last.head,
         note: note.trim() || null,
         household_id: householdId,
       })
-      setWeight(null)
-      setHeight(null)
-      setHead(null)
+      setValues(NO_MEASURES)
       setNote('')
       setAsk(false)
       await onSaved()
@@ -610,18 +911,7 @@ function AddMeasurementForm({
           {/* The same three values as the form, and the same state: what is
               entered here is what the form holds. */}
           <div className="flex flex-col gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="ask-weight">{t.baby.weightLabel}</Label>
-              <NumberInput id="ask-weight" value={weight} onValueChange={setWeight} placeholder={text(last.weight)} startFrom={last.weight ?? undefined} floor={0} step={0.1} smallStep={0.01} indicatorMax={20} {...fields.stepper} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ask-height">{t.baby.heightLabel}</Label>
-              <NumberInput id="ask-height" value={height} onValueChange={setHeight} placeholder={text(last.height)} startFrom={last.height ?? undefined} floor={0} step={0.5} smallStep={0.1} indicatorMin={40} indicatorMax={110} {...fields.stepper} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ask-head">{t.baby.headLabel}</Label>
-              <NumberInput id="ask-head" value={head} onValueChange={setHead} placeholder={text(last.head)} startFrom={last.head ?? undefined} floor={0} step={0.5} smallStep={0.1} indicatorMin={30} indicatorMax={55} {...fields.stepper} />
-            </div>
+            <MeasureFields idPrefix="ask" value={values} onChange={change} last={last} />
           </div>
         </MissingValuesDialog>
         {/* No card title — the input tier's eyebrow already names the action. */}
@@ -657,60 +947,7 @@ function AddMeasurementForm({
               {...fields.datePicker}
             />
           </div>
-          {/*  The three `indicator*` scales are read-outs, not limits: they span the
-              plausible range of the first three years (WHO 0–36 months, boys and
-              girls, roughly 3rd–97th centile, rounded outward), so the bar under
-              the value says "about here in the range" while you step. Weight
-              starts at 0 because a newborn's 3kg genuinely belongs near the
-              bottom of 0–15; height and head start at their floors (40cm, 30cm),
-              or every real reading would sit two-thirds along and barely move. */}
-          <div className="space-y-1.5">
-            <Label htmlFor="m-weight">{t.baby.weightLabel}</Label>
-            <NumberInput
-              id="m-weight"
-              value={weight}
-              onValueChange={setWeight}
-              placeholder={text(last.weight)}
-              startFrom={last.weight ?? undefined}
-              floor={0}
-              step={0.1}
-              smallStep={0.01}
-              indicatorMax={20}
-              {...fields.stepper}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="m-height">{t.baby.heightLabel}</Label>
-            <NumberInput
-              id="m-height"
-              value={height}
-              onValueChange={setHeight}
-              placeholder={text(last.height)}
-              startFrom={last.height ?? undefined}
-              floor={0}
-              step={0.5}
-              smallStep={0.1}
-              indicatorMin={40}
-              indicatorMax={110}
-              {...fields.stepper}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="m-head">{t.baby.headLabel}</Label>
-            <NumberInput
-              id="m-head"
-              value={head}
-              onValueChange={setHead}
-              placeholder={text(last.head)}
-              startFrom={last.head ?? undefined}
-              floor={0}
-              step={0.5}
-              smallStep={0.1}
-              indicatorMin={30}
-              indicatorMax={55}
-              {...fields.stepper}
-            />
-          </div>
+          <MeasureFields idPrefix="m" value={values} onChange={change} last={last} />
           {/* Full width on a phone (never a lonely half cell), its own natural
               width on the row under the fields, then the last cell of the
               fields' row from `lg`, where it must line up with the *controls* —

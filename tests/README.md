@@ -253,7 +253,12 @@ children** — the `owner OR member` half of the RLS policy that the owner's own
 session never exercises — **what the other parent logs arrives without a reload**
 (a feed, then its removal; a sleep that starts running on a device that did not
 start it, then ends), **a measurement with a weight alone keeps the last height
-and head** (the placeholder shows the value first, and the saved row has it), **sleep comes back from the server scoped to the child** (the seed gives the two
+and head** (the placeholder shows the value first, and the saved row has it),
+**a saved measurement can be corrected** (the pencil opens the row's date and
+its three values; the list and the Latest weight tile follow the edit; Cancel
+changes nothing; a cleared field takes the value of the row before it; with all
+three cleared the form asks; the account has the new row, it is there after a
+reload, and a correction the other parent makes arrives without one), **sleep comes back from the server scoped to the child** (the seed gives the two
 children deliberately different nights and nap counts, so the wrong child's sleep
 is a visible number), and the **printable report carries the selected
 child's own logs**, which only a real database can catch: signed out, the filter
